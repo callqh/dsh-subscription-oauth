@@ -7,6 +7,7 @@
  * missing upstream is a surface that calls `begin()` and renders what the flow
  * says, so that is the whole of what is here:
  *
+ *   quota()           → read Codex usage without refreshing credentials
  *   signIn(provider)  → ctx.authorization.begin({ key, method, interaction })
  *   status(provider)  → the seam's own bookkeeping + the stored grant + the route probe
  *   answer(provider)  → the return value of the one prompt the flow is waiting on
@@ -17,24 +18,19 @@
  * progress for one vendor never changes the state of another. The provider
  * differences themselves live in `src/providers/`; this class is generic.
  *
- * Two deliberate non-goals, both of which this class would otherwise be
- * tempted into:
- *
- * - It never reads, copies or rewrites a token. `status()` reads the record to
- *   report an account and an expiry, and sends neither.
- * - It never refreshes, and never decides that a token is stale. pi-ai
- *   refreshes inside the credential store's `modify()`, which is also what
- *   makes two Harness processes sharing one refresh token safe.
+ * Only quota() uses an existing Codex access token for a fixed usage endpoint.
+ * Token refresh and writes remain with pi-ai. No tokens cross Remote.
  *
  * @module dsh-subscription-oauth/service
  */
 import { AuthorizationDeclinedError, type AuthorizationService } from '@deepseek-ai/dsh-authorization'
+import { QuotaReader } from './quota.ts'
 import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { Context } from '@deepseek-ai/cordis'
 import { maskAccountId } from './grant.ts'
 import { PROVIDERS, type SubscriptionProviderDefinition } from './providers/index.ts'
-import type { AttemptPhase, AttemptView, NoticeView, PromptView, ProviderStatus } from './wire.ts'
+import type { AttemptPhase, AttemptView, CodexQuota, NoticeView, PromptView, ProviderStatus } from './wire.ts'
 import { RouteProbe, type SettingsLike } from './route.ts'
 
 /** The Cordis service key, which is also the Remote wire namespace. */
@@ -121,6 +117,13 @@ export class SubscriptionAuthService extends TypertRemoteService {
    * Mutating the contents of a container read through the proxy is the shape
    * that works, and it is the shape the harness's own services use.
    */
+  private readonly usage = new QuotaReader()
+
+  @Remote
+  async quota(): Promise<CodexQuota> {
+    return this.usage.read(this.seams.credentials)
+  }
+
   private readonly seams: Seams = { authorization: undefined, credentials: undefined, settings: undefined }
 
   /**
@@ -158,6 +161,7 @@ export class SubscriptionAuthService extends TypertRemoteService {
     // shows it: the pending question is withdrawn and every attempt cancelled
     // upstream, rather than left to time out against the flow's own deadline.
     ctx.effect(() => () => {
+      this.usage.invalidate()
       for (const runtime of this.runtimes) {
         runtime.attempt?.prompt?.decline()
         runtime.attempt = null
@@ -280,6 +284,7 @@ export class SubscriptionAuthService extends TypertRemoteService {
     }).then(
       (outcome) => {
         attempt.prompt?.decline()
+        if (provider === 'codex' && outcome.status === 'authorized') this.usage.invalidate()
         attempt.phase = outcome.status === 'authorized' ? 'authorized' : 'cancelled'
         // A route the user has just added or removed is exactly the kind of
         // change that follows a sign-in, so the memo is dropped with it.
@@ -343,6 +348,7 @@ export class SubscriptionAuthService extends TypertRemoteService {
     runtime.attempt = null
     this.seams.authorization?.cancel(runtime.definition.credentialKey)
     await credentials.deleteRecord(runtime.definition.credentialKey)
+    if (provider === 'codex') this.usage.invalidate()
     runtime.route.invalidate()
     return this.status(provider)
   }

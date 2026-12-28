@@ -20,7 +20,9 @@
  *
  * @module dsh-subscription-oauth/client/SubscriptionAuth
  */
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { QuotaWindows } from './CodexQuotaButton.tsx'
+import { useQuota, type QuotaStore } from './quotaStore.ts'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import {
   Button,
   IconCopyOutlineRegular,
@@ -61,6 +63,7 @@ export interface SubscriptionAuthProps {
    * failure becomes invisible — or freezing `undefined` forever.
    */
   readonly getApi: () => SubscriptionAuthApi | undefined
+  readonly store: QuotaStore
   readonly t: (key: MessageKey) => string
 }
 
@@ -80,7 +83,7 @@ function phaseOf(status: ProviderStatus | null): AttemptView['phase'] {
  * @param props - the mounted Remote namespace getter and the bound dictionary.
  * @returns the page.
  */
-export function SubscriptionAuth({ getApi, t }: SubscriptionAuthProps): ReactElement {
+export function SubscriptionAuth({ getApi, t, store }: SubscriptionAuthProps): ReactElement {
   const [remote, setRemote] = useState<RemotePhase>(() => (getApi() === undefined ? 'connecting' : 'ready'))
   const mounted = useRef(true)
 
@@ -135,7 +138,7 @@ export function SubscriptionAuth({ getApi, t }: SubscriptionAuthProps): ReactEle
             <div className={styles.cards}>
               {PROVIDER_UI.map((provider) => (
                 <CardErrorBoundary key={provider.id} labels={{ title: t('failed'), retry: t('retry') }}>
-                  <ProviderCard provider={provider} getApi={getApi} t={t} />
+                  <ProviderCard provider={provider} getApi={getApi} t={t} store={store} />
                 </CardErrorBoundary>
               ))}
             </div>
@@ -148,9 +151,10 @@ export function SubscriptionAuth({ getApi, t }: SubscriptionAuthProps): ReactEle
 }
 
 /** One provider's card. Its state and timers are entirely its own. */
-function ProviderCard({ provider, getApi, t }: {
+function ProviderCard({ provider, getApi, t, store }: {
   readonly provider: ProviderCardCopy
   readonly getApi: () => SubscriptionAuthApi | undefined
+  readonly store: QuotaStore
   readonly t: (key: MessageKey) => string
 }): ReactElement {
   const [status, setStatus] = useState<ProviderStatus | null>(null)
@@ -192,6 +196,12 @@ function ProviderCard({ provider, getApi, t }: {
   }, [reload])
 
   const phase = phaseOf(status)
+  const signedIn = status?.signedIn
+  const previous = useRef(signedIn)
+  useLayoutEffect(() => {
+    if (provider.id === 'codex' && previous.current !== undefined && previous.current !== signedIn) store.authChanged(Boolean(signedIn))
+    previous.current = signedIn
+  }, [provider.id, signedIn, store])
 
   // Follow one running attempt. The attempt itself lives on the host, so a
   // re-render, a closed panel or a reloaded page never loses it.
@@ -304,7 +314,6 @@ function ProviderCard({ provider, getApi, t }: {
     }
   }, [noticeUrl, noticeCode])
 
-  const signedIn = status?.signedIn === true
   const running = phase === 'running'
   const ready = status?.ready !== false
   const canSignIn = ready && status?.flowAvailable === true
@@ -383,7 +392,9 @@ function ProviderCard({ provider, getApi, t }: {
         : (
             <div className={styles.actions}>
               {signedIn
-                ? <Button variant="outline" size="sm" disabled={busy} onClick={signOut}>{t('signOut')}</Button>
+                ? provider.id === 'codex'
+                  ? <SignedInActions store={store} t={t} signingOut={busy} signOut={signOut} />
+                  : <Button variant="outline" size="sm" disabled={busy} onClick={signOut}>{t('signOut')}</Button>
                 : running
                   ? <Button variant="outline" size="sm" disabled={busy} onClick={cancel}>{t('cancel')}</Button>
                   : (
@@ -404,6 +415,41 @@ function ProviderCard({ provider, getApi, t }: {
           )}
     </section>
   )
+}
+
+function SignedInActions({ store, t, signingOut, signOut }: Pick<SubscriptionAuthProps, 'store' | 't'> & {
+  signingOut: boolean
+  signOut: () => void
+}) {
+  const { ready, error, busy, refresh, colors, unsaved, setColors } = useQuota(store)
+  const colorHint = useId()
+  return <div className={styles.signedIn}>
+    <div className={styles.actions}>
+      <Button variant="outline" size="sm" disabled={busy || signingOut} onClick={refresh}>{t('testConnection')}</Button>
+      <Button variant="outline" size="sm" disabled={signingOut} onClick={signOut}>{t('signOut')}</Button>
+      <span className={styles.notice}>{t('testHint')}</span>
+    </div>
+    <section className={styles.quota} aria-label={t('quota')}>
+      <div className={styles.quotaHead}>
+        <strong>{t('quota')}</strong>
+        <span role="status" className={busy ? styles.notice : error ? styles.error : styles.done}>
+          {busy ? t('testing') : error ? t(error) : ready && <>
+            {t('quotaConnected')}<span className={styles.notice}> · {t('refreshed')} {new Date(ready.checkedAt).toLocaleTimeString()}</span>
+          </>}
+        </span>
+      </div>
+      {busy && <progress aria-label={t('testing')} />}
+      {ready && <div className={styles.windows}>
+        <QuotaWindows windows={ready.windows} t={t} colors={colors} />
+      </div>}
+      <label className={styles.colorSetting}>
+        <span>{t('quotaColors')}<span id={colorHint} className={styles.notice}>{t('quotaColorsHint')}</span></span>
+        <input type="checkbox" role="switch" aria-label={t('quotaColors')} aria-describedby={colorHint} checked={colors}
+          onChange={(event) => setColors(event.currentTarget.checked)} />
+      </label>
+      {unsaved && <span role="status" className={styles.notice}>{t('colorUnsaved')}</span>}
+    </section>
+  </div>
 }
 
 /** The body of a running attempt: what the flow last said, and what it asks. */

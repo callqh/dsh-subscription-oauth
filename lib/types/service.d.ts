@@ -1,6 +1,6 @@
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { Context } from '@deepseek-ai/cordis';
-import type { AttemptView, ProviderStatus } from './wire.ts';
+import type { AttemptView, CodexQuota, ProviderStatus } from './wire.ts';
 export type { AttemptPhase, AttemptView, NoticeView, PromptOptionView, PromptView, ProviderId, ProviderStatus, } from './wire.ts';
 /**
  * The `subscriptionAuth` Remote service.
@@ -27,6 +27,8 @@ export declare class SubscriptionAuthService extends TypertRemoteService {
      * Mutating the contents of a container read through the proxy is the shape
      * that works, and it is the shape the harness's own services use.
      */
+    private readonly usage;
+    quota(): Promise<CodexQuota>;
     private readonly seams;
     /**
      * One runtime per provider, in display order.

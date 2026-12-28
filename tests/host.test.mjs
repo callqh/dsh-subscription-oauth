@@ -172,7 +172,7 @@ test('the service exports exactly the Remote methods the client declares', async
   const { ctx, instance } = await harness()
   assert.deepEqual(
     remoteMethods(instance).map((marker) => marker.method),
-    ['status', 'signIn', 'answer', 'cancel', 'signOut'],
+    ['quota', 'status', 'signIn', 'answer', 'cancel', 'signOut'],
   )
   assert.equal(instance.typertRemote.serviceKey, 'subscriptionAuth')
   assert.equal(instance.typertRemote.namespace, 'subscriptionAuth')
@@ -182,8 +182,8 @@ test('the service exports exactly the Remote methods the client declares', async
 test('Remote method arities match the client descriptors', async () => {
   const { ctx, instance } = await harness()
   assert.deepEqual(
-    ['status', 'signIn', 'answer', 'cancel', 'signOut'].map((name) => instance[name].length),
-    [1, 1, 2, 1, 1],
+    ['quota', 'status', 'signIn', 'answer', 'cancel', 'signOut'].map((name) => instance[name].length),
+    [0, 1, 1, 2, 1, 1],
   )
   await ctx.fiber.dispose()
 })

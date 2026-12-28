@@ -23,9 +23,10 @@ The plugin **does not implement OAuth and does not store or refresh tokens**. Cr
 
 - **Unified settings entry**: a **Subscriptions** page with one card for OpenAI Codex and one for Claude.
 - **Codex subscription sign-in**: browser login and device-code login, with masked account, plan, and token expiry.
+- **Codex quota**: see remaining percentages and reset countdowns in Subscriptions and beside the model picker when using Codex. The indicator prioritizes the five-hour window. Enable color thresholds in settings.
 - **Claude subscription sign-in**: browser login and copy-code login; since Anthropic's OAuth access token is opaque, the card shows the expiry only.
 - **Independent state**: each provider has its own flow, polling, error boundary, and credential key; one provider's sign-in or failure does not affect the other.
-- **Least privilege**: the host side uses only `ctx.authorization`, `ctx.credentials`, and `ctx.settings`; the browser never receives a full token.
+- **Least privilege**: the host side uses `ctx.authorization`, `ctx.credentials`, and `ctx.settings`; the browser never receives a full token.
 - **Provider adapters**: vendor differences live in `src/providers/`, while the generic service and UI are reused by provider id.
 
 ## Architecture
@@ -160,9 +161,9 @@ If Harness does not start after installation, remove `dsh-subscription-oauth` fr
 ## Security
 
 - Tokens remain on the host, written by pi-ai to the Harness credential store under `llm-pi-ai/openai-codex` and `llm-pi-ai/anthropic`.
-- The browser receives only a masked account, plan tier, and expiry; tokens and refresh tokens are never sent.
+- The browser receives only a masked account, plan tier, expiry, and quota facts; tokens and refresh tokens are never sent.
 - Codex's JWT is decoded only for a display plan claim and never used for authentication or refresh decisions; Claude's opaque token is not decoded at all.
-- The plugin reads no extra files, makes no network requests of its own, and reads no environment variables.
+- While the quota panel or indicator is mounted, the host queries `https://chatgpt.com/backend-api/wham/usage` with the existing Codex grant, normally every five minutes. No conversation content or Claude credentials are sent.
 
 See [SECURITY.md](SECURITY.md) for the full boundary.
 

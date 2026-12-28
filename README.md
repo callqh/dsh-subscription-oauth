@@ -23,9 +23,10 @@ DeepSeek Harness 已内置订阅登录所需的协议与基础设施：`llm-pi-a
 
 - **统一的设置入口**：在设置侧栏新增「订阅登录」页面，包含 OpenAI Codex 与 Claude 两张卡片。
 - **Codex 订阅登录**：支持浏览器登录与设备码登录，展示脱敏账号、套餐和 token 有效期。
+- **Codex 剩余额度**：在订阅登录页和选择 Codex 后的输入栏查看剩余百分比和重置倒计时。输入栏优先显示 5 小时额度，可在设置中开启按剩余额度变色。
 - **Claude 订阅登录**：支持浏览器登录与复制代码登录；由于 Anthropic 的 OAuth access token 为不透明令牌，仅展示有效期。
 - **独立状态**：每个 provider 拥有独立的登录流程、轮询、错误边界和凭证键，一个 provider 的登录或失败不会影响另一个。
-- **最小权限**：宿主侧仅使用 `ctx.authorization`、`ctx.credentials` 和 `ctx.settings`，浏览器端不接触完整 token。
+- **最小权限**：宿主侧使用 `ctx.authorization`、`ctx.credentials` 和 `ctx.settings`，浏览器端不接触完整 token。
 - **Provider 适配层**：供应商差异隔离在 `src/providers/`，通用服务与界面按 provider id 复用。
 
 ## 架构
@@ -160,9 +161,9 @@ GitHub 会对旧仓库 URL 提供重定向，但 profile 中应使用新包名�
 
 - token 仅保留在宿主侧，凭证由 pi-ai 写入 Harness 凭证库：
   `llm-pi-ai/openai-codex` 与 `llm-pi-ai/anthropic`。
-- 浏览器端仅接收脱敏账号、套餐等级与有效期；不会收到 token 或 refresh token。
+- 浏览器端仅接收脱敏账号、套餐等级、有效期与额度信息；不会收到 token 或 refresh token。
 - Codex 的 JWT 仅用于读取展示用套餐声明，不参与任何认证或刷新决策；Claude 的不透明 token 不被解码。
-- 插件不读写额外文件、不发起自身网络请求、不读取环境变量。
+- 额度面板或指示器显示期间，宿主使用现有 Codex 授权向 `https://chatgpt.com/backend-api/wham/usage` 查询额度，通常每 5 分钟更新一次。不会发送对话内容或使用 Claude 凭证。
 
 完整边界见 [SECURITY.md](SECURITY.md)。
 

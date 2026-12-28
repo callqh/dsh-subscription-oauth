@@ -18,6 +18,6 @@
  * @module dsh-subscription-oauth
  */
 export { SubscriptionAuthService, SubscriptionAuthService as default } from './service.ts';
-export type { AttemptPhase, AttemptView, NoticeView, PromptOptionView, PromptView, ProviderId, ProviderStatus, } from './wire.ts';
+export type { AttemptPhase, AttemptView, CodexQuota, QuotaWindow, NoticeView, PromptOptionView, PromptView, ProviderId, ProviderStatus, } from './wire.ts';
 /** This plugin's own name. */
 export declare const name = "subscription-oauth";

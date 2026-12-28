@@ -97,18 +97,22 @@ export default defineConfig({
       })
       const classMap: Record<string, string> = {}
       for (const [local, exp] of Object.entries(cssExports ?? {})) classMap[local] = exp.name
-      // One <style data-plugin> per module file; idempotent under re-evaluation.
+      // A previous build's tag can survive a reload. Update it without duplicating it.
       return [
         `const css = ${JSON.stringify(code.toString())};`,
         `const tagId = ${JSON.stringify(`${id}/${basename(fileId)}`)};`,
-        'if (typeof document !== \'undefined\' && document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\') === null) {',
-        '  const tag = document.createElement(\'style\');',
-        `  tag.dataset.plugin = ${JSON.stringify(id)};`,
-        '  tag.dataset.pluginCss = tagId;',
-        '  tag.textContent = css;',
-        '  document.head.appendChild(tag);',
+        'if (typeof document !== \'undefined\') {',
+        '  const existing = document.querySelector(\'style[data-plugin-css=\' + JSON.stringify(tagId) + \']\');',
+        '  const tag = existing ?? document.createElement(\'style\');',
+        '  if (tag.textContent !== css) tag.textContent = css;',
+        '  if (!existing) {',
+        `    tag.dataset.plugin = ${JSON.stringify(id)};`,
+        '    tag.dataset.pluginCss = tagId;',
+        '    document.head.appendChild(tag);',
+        '  }',
         '}',
-        `export default ${JSON.stringify(classMap)};`,
+        // Lightning CSS does not guarantee export iteration order across processes.
+        `export default ${JSON.stringify(classMap, Object.keys(classMap).sort())};`,
       ].join('\n')
     },
   }],
