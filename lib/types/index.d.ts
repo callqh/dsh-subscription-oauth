@@ -2,9 +2,11 @@
  * dsh-codex-oauth — host entry.
  *
  * The plugin is the Service class itself, which is what `ctx.authorization`
- * needs to be driven from a browser: constructing it registers `ctx.codexAuth`
- * and binds the same key as a Remote namespace, so the client half can mount
- * `remote.codexAuth` and talk to exactly this instance.
+ * needs to be driven from a browser: constructing it registers
+ * `ctx.subscriptionAuth` and binds the same key as a Remote namespace, so the
+ * client half can mount `remote.subscriptionAuth` and talk to exactly this
+ * instance. The package name and plugin id keep their Codex origin for update
+ * compatibility; the service covers every provider in `src/providers/`.
  *
  * `name` is the module's own identity, used by the plugin list and the profile
  * patch's entry id. The class deliberately declares no `static inject`: its
@@ -15,7 +17,7 @@
  *
  * @module dsh-codex-oauth
  */
-export { CodexAuthService, CodexAuthService as default } from './service.ts';
-export type { AttemptPhase, AttemptView, CodexStatus, NoticeView, PromptOptionView, PromptView, } from './wire.ts';
+export { SubscriptionAuthService, SubscriptionAuthService as default } from './service.ts';
+export type { AttemptPhase, AttemptView, NoticeView, PromptOptionView, PromptView, ProviderId, ProviderStatus, } from './wire.ts';
 /** This plugin's own name. */
 export declare const name = "codex-oauth";

@@ -8,27 +8,29 @@ small: three Cordis services, and nothing else.
 
 | Service | Used for | Not used for |
 |---|---|---|
-| `ctx.authorization` | starting, cancelling and observing the `openai-codex` flow | registering a flow of its own |
+| `ctx.authorization` | starting, cancelling and observing the `openai-codex` and `anthropic` flows | registering a flow of its own |
 | `ctx.credentials` | reading one record's presence for display; deleting it on sign-out | writing, copying or rotating anything |
-| `ctx.settings` | one read-only `describe()` to see whether the route is declared | any write |
+| `ctx.settings` | one read-only `describe()` to see whether each route is declared | any write |
 
 No filesystem access, no network calls, no child processes, no environment
 reads. The only outbound traffic in the whole sign-in is pi-ai's, inside
 `ctx.authorization.begin()`.
 
-## Where the credential lives
+## Where the credentials live
 
-One record, in the harness credential store, under the key
-`llm-pi-ai/openai-codex`. Its payload is written by pi-ai in pi-ai's format and
-is opaque to this plugin — it is read only to project an account id, a plan tier
-and an expiry, and only for display.
+Each provider has one record in the harness credential store, under its own
+key — `llm-pi-ai/openai-codex` for Codex and `llm-pi-ai/anthropic` for Claude.
+The payload is written by pi-ai in pi-ai's format and is opaque to this plugin:
+Codex's record is read only to project an account id, a plan tier and an expiry
+for display; Claude's is read only to project an expiry.
 
 There is no second copy. In particular this plugin does **not** write an API key,
-does not use the `apiKeyEnv` route, and does not touch `~/.codex/auth.json`.
+does not use the `apiKeyEnv` route, and does not touch `~/.codex/auth.json` or
+any Claude Code credential file.
 
 ## What crosses to the browser
 
-`status()` returns:
+`status(provider)` returns, for one provider:
 
 ```
 ready, signedIn, accountId (masked), planType, expiresAt,
@@ -36,20 +38,26 @@ routeConfigured, flowAvailable, flowLabel,
 attempt: { phase, notice: { message, url, code }, prompt, error }
 ```
 
-`accountId` is truncated **on the host** (`acct-012…cdef`), so the full value has
-no path to the wire. `planType` is a tier name. No token, no refresh token, no
-signing material, and no unredacted record is ever returned.
+Codex's `accountId` is truncated **on the host** (`acct-012…cdef`), so the full
+value has no path to the wire. `planType` is a tier name. Claude's token is
+opaque and the host reports no account or plan for it. No token, no refresh
+token, no signing material, and no unredacted record is ever returned.
 
 The `notice.code` field is the device-code the human has to type — it is shown on
-screen by design, not a secret.
+screen by design, not a secret. The browser never sends a credential back; the
+only arguments it sends are a provider id (`codex` / `claude`) and, for a text
+prompt, the value the human typed.
 
 ## The one place a token is touched
 
-`grantFacts()` base64-decodes the access token's middle segment to read
+Codex's `grantFacts()` base64-decodes the access token's middle segment to read
 `https://api.openai.com/auth.chatgpt_plan_type` for the plan label. That decode
 happens on the host, its result is a tier string, and **nothing in this plugin
 makes a decision from it** — not refresh, not expiry, not validity. The decode is
 wrapped so a token that is not a JWT yields `null` rather than an exception.
+
+Claude's access token is opaque and is never decoded or parsed; only the
+numeric `expires` field beside it is read.
 
 ## Failure modes that are deliberately contained
 
@@ -59,23 +67,29 @@ wrapped so a token that is not a JWT yields `null` rather than an exception.
   plugin always activates and reports what it cannot do (`status().ready`).
 - **A settings service that throws is not a fault the user sees.** The route
   probe folds every failure into `null`, which the card renders as silence.
-- **A crash while rendering stays in one row.** The card is wrapped in an error
-  boundary, because an exception in a slot entry otherwise blanks the whole
-  settings dialog.
-- **A host missing a UI primitive disables the card instead of rendering it.**
+- **A crash while rendering stays in one card.** Each provider card has its own
+  error boundary and the page has an outer one, because an exception in a slot
+  entry otherwise blanks the whole settings dialog.
+- **One provider's state cannot affect another's.** Each has its own flow key,
+  attempt, route memo and polling; the host methods take the provider id and
+  refuse anything that is not `codex` or `claude`.
+- **A host missing a UI primitive disables the page instead of rendering it.**
   The primitives are reached through the page's module table, so a rename would
   hand the card an `undefined` component; the entry checks first.
 
 ## Third-party surface
 
-The sign-in runs against the **official Codex CLI's** OAuth endpoints and its
-`client_id`, including `https://auth.openai.com/api/accounts/deviceauth/*`, which
-is not a published OAuth endpoint. Availability and terms are OpenAI's call, and
-this plugin cannot mitigate a change on their side.
+The sign-in runs against the OAuth endpoints and `client_id` embedded in the
+installed pi-ai runtime for each provider. Codex's device-code flow includes
+`https://auth.openai.com/api/accounts/deviceauth/*`, which is not a published
+OAuth endpoint; Claude's flow uses Anthropic's OAuth endpoints. Availability and
+terms are OpenAI's and Anthropic's call, and this plugin cannot mitigate a change
+on their side.
 
-It also shares one OAuth session with any installed Codex CLI: whichever side
-refreshes can invalidate the other's older refresh token. That is a consequence
-of using the same client, not something this plugin can avoid.
+It also shares one OAuth session with any installed CLI that uses the same
+client — Codex CLI for `openai-codex`, Claude Code for `anthropic`. Whichever
+side refreshes can invalidate the other's older refresh token. That is a
+consequence of using the same client, not something this plugin can avoid.
 
 ## Reporting
 

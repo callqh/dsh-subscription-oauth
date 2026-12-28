@@ -1,11 +1,11 @@
 /**
- * "Is the `openai-codex` route actually declared?"
+ * "Is this provider's route actually declared?"
  *
  * This is the one fact the plugin cannot read from either seam it already
  * uses, and it matters because it decides whether signing in is enough:
  * `llm-pi-ai`'s adapter is registered from the RESOLVED profiles, and its
  * `ensureRegistrationFacts()` returns early while no route is declared — so a
- * successful sign-in against a profile that names no `providers['openai-codex']`
+ * successful sign-in against a profile that names no matching provider
  * produces a stored credential and no working route. Telling a user they are
  * signed in when the model list still refuses their request is the failure
  * this probe exists to prevent.
@@ -24,7 +24,6 @@
  *
  * @module dsh-codex-oauth/route
  */
-import { PROVIDER_ID, RECORD_SCOPE } from './flow.ts'
 
 /** One entry of `settings.describe()`, as far as this probe reads it. */
 interface SettingsDescriptor {
@@ -62,21 +61,24 @@ const TTL_MS = 5_000
  * broken one.
  */
 export class RouteProbe {
+  private readonly providerId: string
   private readonly settingsOf: () => SettingsLike | undefined
   private answer: boolean | null | undefined
   private readAt = 0
 
   /**
+   * @param providerId - the pi-ai provider id / route key to look for.
    * @param settingsOf - resolves the host's settings service at read time.
    *   Resolved per read rather than captured, because the service arrives
    *   through an inject that fires after this probe is constructed.
    */
-  constructor(settingsOf: () => SettingsLike | undefined) {
+  constructor(providerId: string, settingsOf: () => SettingsLike | undefined) {
+    this.providerId = providerId
     this.settingsOf = settingsOf
   }
 
   /**
-   * Whether the profile declares `providers['openai-codex']` for `llm-pi-ai`.
+   * Whether the profile declares `providers[providerId]` for `llm-pi-ai`.
    * @returns true/false when the host answered, `null` when it could not.
    */
   read(): boolean | null {
@@ -100,14 +102,14 @@ export class RouteProbe {
       const described = settings.describe({ redactSecrets: true })
       if (!Array.isArray(described)) return null
       const section = described.find(
-        (entry: SettingsDescriptor) => isRecord(entry) && entry.ns === RECORD_SCOPE,
+        (entry: SettingsDescriptor) => isRecord(entry) && entry.ns === 'llm-pi-ai',
       )
       if (!isRecord(section)) return false
       const value = section['value']
       if (!isRecord(value)) return false
       const providers = value['providers']
       if (!isRecord(providers)) return false
-      return Object.prototype.hasOwnProperty.call(providers, PROVIDER_ID)
+      return Object.prototype.hasOwnProperty.call(providers, this.providerId)
     } catch {
       return null
     }

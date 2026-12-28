@@ -10,7 +10,7 @@
  * @module dsh-codex-oauth/client/ErrorBoundary
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import styles from './CodexSignIn.module.css'
+import styles from './SubscriptionAuth.module.css'
 
 /** What the boundary renders when it catches. */
 export interface ErrorBoundaryLabels {
@@ -33,8 +33,8 @@ interface CardErrorBoundaryState {
  * Render `children`, or the failure that replaced them.
  *
  * React only routes render-time throws to the nearest boundary in the same
- * tree; this is that boundary for one card, and it is per-entry so a broken
- * Codex card cannot affect any other provider's row.
+ * tree; this is that boundary for one card, and it is per-provider so a broken
+ * Codex card cannot affect the Claude card beside it.
  */
 export class CardErrorBoundary extends Component<CardErrorBoundaryProps, CardErrorBoundaryState> {
   override state: CardErrorBoundaryState = { message: null }
@@ -53,7 +53,7 @@ export class CardErrorBoundary extends Component<CardErrorBoundaryProps, CardErr
    * @param info - React's component stack.
    */
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.warn('[dsh-codex-oauth] the Codex sign-in card failed to render', error, info.componentStack)
+    console.warn('[dsh-codex-oauth] a subscription sign-in card failed to render', error, info.componentStack)
   }
 
   /**

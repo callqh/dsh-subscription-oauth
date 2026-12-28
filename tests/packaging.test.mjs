@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 test('packed plugin installs without host packages or build scripts in either layout', async () => {
-  const temp = await mkdtemp(join(tmpdir(), 'codex-packaging-'))
+  const temp = await mkdtemp(join(tmpdir(), 'subscription-packaging-'))
   try {
     const packed = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', temp], { cwd: root, encoding: 'utf8' }))
     const archive = join(temp, packed[0].filename)
@@ -36,7 +36,7 @@ test('packed plugin installs without host packages or build scripts in either la
           assert.equal(manifest.scripts?.[hook], undefined, hook)
         }
         // Both entry points must be distributed even when builds are denied.
-        assert.match(await readFile(join(installed, 'lib/index.js'), 'utf8'), /CodexAuthService/)
+        assert.match(await readFile(join(installed, 'lib/index.js'), 'utf8'), /SubscriptionAuthService/)
         assert.match(await readFile(join(installed, 'client/client.js'), 'utf8'), /window\.__ModuleLoader__\.load/)
         const scope = await readdir(join(modules, '@deepseek-ai')).catch(error => {
           if (error.code === 'ENOENT') return []

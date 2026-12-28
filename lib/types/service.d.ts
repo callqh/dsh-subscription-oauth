@@ -1,9 +1,9 @@
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { Context } from '@deepseek-ai/cordis';
-import type { AttemptView, CodexStatus } from './wire.ts';
-export type { AttemptPhase, AttemptView, CodexStatus, NoticeView, PromptOptionView, PromptView, } from './wire.ts';
+import type { AttemptView, ProviderStatus } from './wire.ts';
+export type { AttemptPhase, AttemptView, NoticeView, PromptOptionView, PromptView, ProviderId, ProviderStatus, } from './wire.ts';
 /**
- * The `codexAuth` Remote service.
+ * The `subscriptionAuth` Remote service.
  *
  * It mounts unconditionally and reports what it cannot do, rather than
  * declaring the seams as required dependencies. That is a boot-safety
@@ -13,7 +13,7 @@ export type { AttemptPhase, AttemptView, CodexStatus, NoticeView, PromptOptionVi
  * `authorization` or `credentials` therefore has to produce a panel that says
  * so, and it does — `status().ready` is false and every action refuses.
  */
-export declare class CodexAuthService extends TypertRemoteService {
+export declare class SubscriptionAuthService extends TypertRemoteService {
     /**
      * The seams, filled in as the host mounts them.
      *
@@ -28,49 +28,60 @@ export declare class CodexAuthService extends TypertRemoteService {
      * that works, and it is the shape the harness's own services use.
      */
     private readonly seams;
-    /** The memoized route read. Container semantics, for the reason above. */
-    private readonly route;
-    /** The one live attempt, if any. Container semantics, for the reason above. */
-    private readonly state;
+    /**
+     * One runtime per provider, in display order.
+     *
+     * Container semantics again: the array itself is never reassigned, while each
+     * runtime's attempt changes over time.
+     */
+    private readonly runtimes;
     /**
      * @param ctx - the owning context, which this Service registers itself in.
      */
     constructor(ctx: Context);
     /**
-     * How Codex sign-in stands: the stored grant, the route, and the attempt.
+     * How one provider's sign-in stands: the stored grant, the route and the
+     * current attempt.
      *
      * Every field is safe for a browser. The account id is masked here rather
      * than in the panel, so the full one has no path to the wire at all.
+     * @param provider - the presentation id, `codex` or `claude`.
      */
-    status(): Promise<CodexStatus>;
+    status(provider: string): Promise<ProviderStatus>;
     /**
-     * Begin the sign-in, or report the one already running.
+     * Begin the sign-in, or report the one already running for this provider.
      *
      * Returns as soon as the attempt is under way: the flow itself takes minutes
      * (a human has to finish it in a browser), so {@link status} is how a caller
      * follows it.
+     * @param provider - the presentation id, `codex` or `claude`.
      */
-    signIn(): Promise<AttemptView>;
+    signIn(provider: string): Promise<AttemptView>;
     /**
-     * Answer the question the flow is blocked on.
+     * Answer the question this provider's flow is blocked on.
+     * @param provider - the presentation id, `codex` or `claude`.
      * @param value - typed text, or the chosen option's id.
      * @returns the attempt as it stands after the answer.
      */
-    answer(value: string): Promise<AttemptView>;
+    answer(provider: string, value: string): Promise<AttemptView>;
     /**
-     * Withdraw the attempt.
+     * Withdraw one provider's attempt.
      *
      * The human saying no is an outcome, not a fault, so this reports the
      * attempt rather than throwing.
+     * @param provider - the presentation id, `codex` or `claude`.
      */
-    cancel(): Promise<AttemptView>;
+    cancel(provider: string): Promise<AttemptView>;
     /**
-     * Forget the credential.
+     * Forget one provider's credential.
      *
      * The record is the whole of the local session — there is no second copy
      * anywhere, here or in the browser — so deleting it is the entire sign-out.
+     * @param provider - the presentation id, `codex` or `claude`.
      */
-    signOut(): Promise<CodexStatus>;
-    /** The wire view of the current attempt, defaulting to idle. */
+    signOut(provider: string): Promise<ProviderStatus>;
+    /** Resolve one provider's runtime, refusing unknown ids with a wire-safe message. */
+    private runtimeOf;
+    /** The wire view of one runtime's attempt, defaulting to idle. */
     private attemptView;
 }

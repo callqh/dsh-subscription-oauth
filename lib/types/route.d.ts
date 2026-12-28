@@ -1,4 +1,30 @@
 /**
+ * "Is this provider's route actually declared?"
+ *
+ * This is the one fact the plugin cannot read from either seam it already
+ * uses, and it matters because it decides whether signing in is enough:
+ * `llm-pi-ai`'s adapter is registered from the RESOLVED profiles, and its
+ * `ensureRegistrationFacts()` returns early while no route is declared — so a
+ * successful sign-in against a profile that names no matching provider
+ * produces a stored credential and no working route. Telling a user they are
+ * signed in when the model list still refuses their request is the failure
+ * this probe exists to prevent.
+ *
+ * Why not ask `llm-pi-ai` directly: it exports no service, and its config is
+ * reached through the settings layer like any other entry's. `describe()` is
+ * the read-only view the Models page itself is built from, keyed by the entry
+ * id — which is `llm-pi-ai` for the built-in bundle row, and would follow a
+ * user who renamed the row only if they also renamed the settings namespace,
+ * which is the same string either way.
+ *
+ * The whole surface is optional. A composition without a settings service
+ * reports `null` — "not known" — which the panel renders as silence rather
+ * than as a warning, because a fact nobody could read is not a fault the user
+ * can act on.
+ *
+ * @module dsh-codex-oauth/route
+ */
+/**
  * The slice of `ctx.settings` this probe touches.
  *
  * Declared structurally on purpose: the plugin takes no dependency on the
@@ -19,17 +45,19 @@ export interface SettingsLike {
  * broken one.
  */
 export declare class RouteProbe {
+    private readonly providerId;
     private readonly settingsOf;
     private answer;
     private readAt;
     /**
+     * @param providerId - the pi-ai provider id / route key to look for.
      * @param settingsOf - resolves the host's settings service at read time.
      *   Resolved per read rather than captured, because the service arrives
      *   through an inject that fires after this probe is constructed.
      */
-    constructor(settingsOf: () => SettingsLike | undefined);
+    constructor(providerId: string, settingsOf: () => SettingsLike | undefined);
     /**
-     * Whether the profile declares `providers['openai-codex']` for `llm-pi-ai`.
+     * Whether the profile declares `providers[providerId]` for `llm-pi-ai`.
      * @returns true/false when the host answered, `null` when it could not.
      */
     read(): boolean | null;

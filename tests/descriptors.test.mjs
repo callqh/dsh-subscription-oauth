@@ -128,8 +128,8 @@ test('the real reflection registry accepts the contribution', async () => {
     // Throws with the registry's own message when a codec is incomplete.
     ctx.typert.remotes.register(contribution)
     // And the endpoint really is readable back, which is what the mount needs.
-    assert.notEqual(ctx.typert.remotes.get('codexAuth/status'), undefined)
-    assert.notEqual(ctx.typert.remotes.get('codexAuth/answer'), undefined)
+    assert.notEqual(ctx.typert.remotes.get('subscriptionAuth/status'), undefined)
+    assert.notEqual(ctx.typert.remotes.get('subscriptionAuth/answer'), undefined)
   } finally {
     await ctx.fiber.dispose()
   }
@@ -159,14 +159,16 @@ test('the declared methods match the host service', async () => {
     contribution.descriptors.map((descriptor) => descriptor.method),
     ['status', 'signIn', 'answer', 'cancel', 'signOut'],
   )
-  // The one method with an argument: its wire field has to be the host
-  // method's own parameter name, which the SRC descriptor derives from the
-  // signature.
-  const answer = contribution.descriptors.find((descriptor) => descriptor.method === 'answer')
-  assert.deepEqual(answer.parameters.map((parameter) => parameter.wire), ['value'])
+  // Every method names the provider; `answer` adds the value after it, in
+  // the host method's own parameter order.
   for (const descriptor of contribution.descriptors) {
-    assert.equal(descriptor.namespace, 'codexAuth')
-    assert.equal(descriptor.service, 'codexAuth')
+    assert.deepEqual(
+      descriptor.parameters.map((parameter) => parameter.wire),
+      descriptor.method === 'answer' ? ['provider', 'value'] : ['provider'],
+      descriptor.method,
+    )
+    assert.equal(descriptor.namespace, 'subscriptionAuth')
+    assert.equal(descriptor.service, 'subscriptionAuth')
     assert.equal(descriptor.invocation.kind, 'direct')
   }
 })

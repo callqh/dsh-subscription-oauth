@@ -22,5 +22,5 @@ url: https://github.com/callqh/dsh-codex-oauth
 name: callqh/dsh-codex-oauth
 category: model
 description:
-  en: Sign in to OpenAI Codex with a ChatGPT Plus/Pro subscription, driving the OAuth flow DeepSeek Harness already registers; no API key is stored, and tokens never reach the browser.
-  zh: 用已有的 ChatGPT Plus/Pro 订阅登录 OpenAI Codex，驱动 DeepSeek Harness 已注册的 OAuth 流程；不存 API Key，令牌不会进入浏览器。
+  en: Sign in to OpenAI Codex or Claude with a ChatGPT Plus/Pro or Claude Pro/Max subscription, driving the OAuth flows DeepSeek Harness already registers; no API key is stored, and tokens never reach the browser.
+  zh: 用已有的 ChatGPT Plus/Pro 或 Claude Pro/Max 订阅登录 OpenAI Codex 与 Claude，驱动 DeepSeek Harness 已注册的 OAuth 流程；不存 API Key，令牌不会进入浏览器。

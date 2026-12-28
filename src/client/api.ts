@@ -24,10 +24,10 @@
  *
  * @module dsh-codex-oauth/client/api
  */
-import type { AttemptView, CodexStatus } from '../wire.ts'
+import type { AttemptView, ProviderStatus } from '../wire.ts'
 
 /** The Remote namespace, which is the host Service key. */
-export const NAMESPACE = 'codexAuth'
+export const NAMESPACE = 'subscriptionAuth'
 
 /** The package name this contribution is attributed to in diagnostics. */
 const PACKAGE = 'dsh-codex-oauth'
@@ -84,7 +84,7 @@ interface SrcJsonCodec {
   readonly mode: 'src-json'
 }
 
-/** The only parameter type this plugin sends: a string the human typed or chose. */
+/** The schema of an argument this plugin sends: a string. */
 const TEXT_SCHEMA: CodecSchema = Object.freeze({
   '~standard': Object.freeze({
     version: 1 as const,
@@ -159,22 +159,22 @@ function unary(method: string, parameters: readonly string[] = []): MethodDescri
 export const CONTRIBUTION: RemoteContribution = Object.freeze({
   package: PACKAGE,
   descriptors: [
-    unary('status'),
-    unary('signIn'),
-    // `value` is `answer`'s parameter name on the host. See the module note.
-    unary('answer', ['value']),
-    unary('cancel'),
-    unary('signOut'),
+    unary('status', ['provider']),
+    unary('signIn', ['provider']),
+    // `provider` then `value` are the host parameter names, in signature order.
+    unary('answer', ['provider', 'value']),
+    unary('cancel', ['provider']),
+    unary('signOut', ['provider']),
   ],
 })
 
 /** The Remote namespace surface once mounted. */
-export interface CodexApi {
-  status(): Promise<RemoteResponse<CodexStatus>>
-  signIn(): Promise<RemoteResponse<AttemptView>>
-  answer(value: string): Promise<RemoteResponse<AttemptView>>
-  cancel(): Promise<RemoteResponse<AttemptView>>
-  signOut(): Promise<RemoteResponse<CodexStatus>>
+export interface SubscriptionAuthApi {
+  status(provider: string): Promise<RemoteResponse<ProviderStatus>>
+  signIn(provider: string): Promise<RemoteResponse<AttemptView>>
+  answer(provider: string, value: string): Promise<RemoteResponse<AttemptView>>
+  cancel(provider: string): Promise<RemoteResponse<AttemptView>>
+  signOut(provider: string): Promise<RemoteResponse<ProviderStatus>>
 }
 
 /**
@@ -190,7 +190,7 @@ export type RemoteResponse<T> =
 
 /**
  * Unwrap a Remote answer, or throw the host's own message.
- * @param response - what a method of {@link CodexApi} returned.
+ * @param response - what a method of {@link SubscriptionAuthApi} returned.
  * @returns the host's value.
  * @throws {Error} carrying the host's message when the call failed.
  */

@@ -1,12 +1,12 @@
 /**
- * Render the sign-in card for real.
+ * Render the subscription sign-in page for real.
  *
  * `tests/client.test.mjs` covers the wiring — which slot, which key, which
  * descriptors — and stops before the first render. That leaves the largest
- * remaining risk uncovered: the card is rendered by the host's own React tree,
+ * remaining risk uncovered: the page is rendered by the host's own React tree,
  * so a throw anywhere in these components surfaces as a blank settings dialog
- * for the user. The card's error boundary contains the blast radius, but a
- * contained crash is still a card that does not work.
+ * for the user. The error boundaries contain the blast radius, but a contained
+ * crash is still a card that does not work.
  *
  * Two deliberate choices about fidelity:
  *
@@ -23,7 +23,9 @@
  *   `client.test.mjs`.
  *
  * Nothing in the bundle is mocked: `client/client.js` is loaded through a
- * stand-in `window.__ModuleLoader__`, exactly as the page loads it.
+ * stand-in `window.__ModuleLoader__`, exactly as the page loads it. The page
+ * renders both provider cards in every case, and assertions scope to the card
+ * they are about so a Codex change cannot hide in a Claude assertion.
  */
 import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
@@ -77,13 +79,16 @@ function makePrimitives(names) {
   const primitives = {
     Button: passthrough('button'),
     Input: passthrough('input'),
-    StateDot: (props) => React.createElement('span', { 'data-state': props.state }),
+    Tag: function Tag({ tone, children }) {
+      return React.createElement('span', { 'data-tone': tone }, children)
+    },
   }
-  // Every icon the card names is built from the list it publishes, and they must
-  // be OWN properties: the bundle wraps this module with `__toESM`, which copies
-  // own enumerable keys into a fresh namespace object, so a lazy Proxy — whose
-  // `ownKeys` forwards to an empty target — would hand the card `undefined`.
-  // Only the icons; Button/Input/StateDot are already the real stand-ins above.
+  // Every icon the cards name is built from the list they publish, and they
+  // must be OWN properties: the bundle wraps this module with `__toESM`, which
+  // copies own enumerable keys into a fresh namespace object, so a lazy Proxy —
+  // whose `ownKeys` forwards to an empty target — would hand the card
+  // `undefined`. Only the icons; Button/Input/Tag are already the real
+  // stand-ins above.
   for (const name of names) if (!(name in primitives)) primitives[name] = glyph(name)
   return primitives
 }
@@ -106,8 +111,8 @@ async function loadFace() {
     if (specifier === '@deepseek-ai/dsh-client-ui-primitives') return makePrimitives(names)
     throw new Error(`unexpected require: ${specifier}`)
   }
-  // A probe execution with an empty host, only to read the list the card
-  // publishes; a factory call is a pure re-evaluation, so the real face is built
+  // A probe execution with an empty host, only to read the list the cards
+  // publish; a factory call is a pure re-evaluation, so the real face is built
   // straight after. Restating the list here is what the first version did, and
   // adding one icon to the card broke this lane until it was synced.
   const names = registration.factory(host([])).REQUIRED_PRIMITIVES
@@ -115,22 +120,22 @@ async function loadFace() {
 }
 
 /**
- * Wire the plugin face up to a stand-in context and produce a card element.
+ * Wire the plugin face up to a stand-in context and produce the section element.
  *
- * `get` is how the card reaches the Remote namespace, and returning `undefined`
+ * `get` is how the page reaches the Remote namespace, and returning `undefined`
  * from it stands in for a mount that never resolved — the failure this suite has
  * to be able to see, because in the app it is otherwise invisible.
  *
- * @param api - what the card's Remote calls should answer, or undefined.
- * @returns the card element for the Codex provider row.
+ * @param api - what the page's Remote calls should answer, or undefined.
+ * @returns the section element.
  */
-async function mountCard(api) {
+async function mountSection(api) {
   const face = await loadFace()
   const slots = []
   const ctx = {
     effect(callback) { callback() },
     inject() {},
-    get(service) { return service === 'remote.codexAuth' ? api : undefined },
+    get(service) { return service === 'remote.subscriptionAuth' ? api : undefined },
     locale: { register: () => () => {}, bind: () => (key) => key },
     slots: {
       inject(_slot, register) { register() },
@@ -139,14 +144,14 @@ async function mountCard(api) {
     remote: { $mount: () => Promise.resolve(async () => {}) },
   }
   face.apply(ctx)
-  assert.equal(slots.length, 1, 'the card was not registered into the settings.section slot')
+  assert.equal(slots.length, 1, 'the page was not registered into the settings.section slot')
   return slots[0].component({})
 }
 
 /** Every mounted root, so the run can unmount them and let the process exit. */
 const mounted = []
 
-// The card polls while an attempt is running; without an explicit unmount those
+// Cards poll while an attempt is running; without an explicit unmount those
 // timers outlive the test file and hold the event loop open.
 after(async () => {
   for (const reactRoot of mounted) {
@@ -160,7 +165,7 @@ after(async () => {
 /**
  * Render a node into a fresh container and return its text.
  * @param node - the React element.
- * @returns the container and a `text()` reader.
+ * @returns the container and readers scoped to a provider card.
  */
 async function render(node) {
   const container = document.createElement('div')
@@ -170,17 +175,33 @@ async function render(node) {
   await act(async () => {
     reactRoot.render(node)
   })
+  const card = (provider) => container.querySelector(`[data-provider="${provider}"]`)
   return {
     container,
     text: () => container.textContent ?? '',
     html: () => container.innerHTML,
     buttons: () => [...container.querySelectorAll('button')],
+    card,
+    cardText: (provider) => card(provider)?.textContent ?? '',
+    cardButtons: (provider) => [...(card(provider)?.querySelectorAll('button') ?? [])],
     async click(button) {
       await act(async () => {
         button.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
       })
     },
   }
+}
+
+/** Wait for a card (or the page) to reach a rendered state. */
+async function waitFor(predicate, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    if (predicate()) return
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+  }
+  throw new Error('timed out waiting for the rendered state')
 }
 
 /** A status the host could answer with, overridable per case. */
@@ -199,79 +220,166 @@ function status(overrides = {}) {
   }
 }
 
-/** A Remote stand-in answering `status()` and nothing else. */
-function apiReturning(value) {
-  return {
-    status: async () => ({ ok: true, value }),
-    signIn: async () => ({ ok: true, value: status().attempt }),
-    answer: async () => ({ ok: true, value: status().attempt }),
-    cancel: async () => ({ ok: true, value: status().attempt }),
-    signOut: async () => ({ ok: true, value: status() }),
-  }
+/** A running attempt view, for cases that need one. */
+function attempt(overrides = {}) {
+  return { phase: 'running', notice: null, prompt: null, error: null, ...overrides }
 }
 
-test('the card renders a sign-in button when signed out', async () => {
-  const view = await render(await mountCard(apiReturning(status())))
-  const text = view.text()
-  // The stand-in locale returns the message key, so these assertions name which
-  // message is on screen and are independent of the wording.
-  assert.match(text, /title/)
-  assert.match(text, /signedOut/)
-  assert.match(text, /signIn/)
-  assert.match(text, /signInHint/)
-  assert.equal(view.buttons().length >= 1, true)
-  // The route warning is for a missing route only.
-  assert.doesNotMatch(text, /routeMissing/)
+/**
+ * A Remote stand-in answering `status(provider)` from a map.
+ *
+ * Every call records its arguments, so a test can prove the card passed the
+ * right provider and did not cross wires.
+ */
+function makeApi(statuses = {}) {
+  const calls = { status: [], signIn: [], answer: [], cancel: [], signOut: [] }
+  const view = (provider) => statuses[provider] ?? status()
+  const api = {
+    status: async (provider) => {
+      calls.status.push(provider)
+      return { ok: true, value: view(provider) }
+    },
+    signIn: async (provider) => {
+      calls.signIn.push(provider)
+      return { ok: true, value: view(provider).attempt }
+    },
+    answer: async (provider, value) => {
+      calls.answer.push([provider, value])
+      return { ok: true, value: view(provider).attempt }
+    },
+    cancel: async (provider) => {
+      calls.cancel.push(provider)
+      return { ok: true, value: attempt({ phase: 'cancelled' }) }
+    },
+    signOut: async (provider) => {
+      calls.signOut.push(provider)
+      return { ok: true, value: status() }
+    },
+  }
+  return { api, calls }
+}
+
+test('the page renders both provider cards with their own sign-in controls', async () => {
+  const { api, calls } = makeApi()
+  const view = await render(await mountSection(api))
+  await waitFor(() => /codexSignIn/.test(view.cardText('codex')))
+
+  assert.match(view.text(), /heading/)
+  assert.match(view.text(), /intro/)
+  for (const provider of ['codex', 'claude']) {
+    assert.match(view.cardText(provider), new RegExp(`${provider}Title`))
+    assert.match(view.cardText(provider), new RegExp(`${provider}Subtitle`))
+    assert.match(view.cardText(provider), new RegExp(`${provider}SignInHint`))
+    assert.match(view.cardText(provider), /signedOut/)
+    assert.match(view.cardText(provider), new RegExp(`${provider}SignIn`))
+    assert.doesNotMatch(view.cardText(provider), /routeMissing/)
+  }
+  // Each card asked the host for its own provider only.
+  assert.deepEqual(calls.status.sort(), ['claude', 'codex'])
 })
 
-test('the card renders a device code with a copy button while signing in', async () => {
-  const view = await render(await mountCard(apiReturning(status({
-    attempt: {
-      phase: 'running',
-      notice: { message: 'Enter this code', url: 'https://example.test/device', code: 'ABCD-EFGH' },
-      prompt: null,
-      error: null,
-    },
-  }))))
-  const text = view.text()
+test('clicking one card’s sign-in sends that provider id to the host', async () => {
+  const { api, calls } = makeApi()
+  const view = await render(await mountSection(api))
+  await waitFor(() => /claudeSignIn/.test(view.cardText('claude')))
+
+  const button = view.cardButtons('claude').find((candidate) => (candidate.textContent ?? '').includes('claudeSignIn'))
+  assert.notEqual(button, undefined)
+  await view.click(button)
+  assert.deepEqual(calls.signIn, ['claude'])
+})
+
+test('signed-in Codex shows account, plan and expiry while Claude stays signed out', async () => {
+  const { api } = makeApi({
+    codex: status({
+      signedIn: true,
+      accountId: 'acct-012…cdef',
+      planType: 'plus',
+      expiresAt: Date.UTC(2026, 0, 2, 3, 4, 5),
+    }),
+  })
+  const view = await render(await mountSection(api))
+  await waitFor(() => /acct-012…cdef/.test(view.cardText('codex')))
+
+  const codex = view.cardText('codex')
+  assert.match(codex, /signedIn/)
+  assert.match(codex, /planPlus/)
+  assert.match(codex, /signOut/)
+  assert.doesNotMatch(codex, /unknown/)
+  assert.match(view.cardText('claude'), /signedOut/)
+  assert.match(view.cardText('claude'), /claudeSignIn/)
+  assert.doesNotMatch(view.cardText('claude'), /acct-012…cdef/)
+})
+
+test('signed-in Claude shows only the facts its opaque grant carries', async () => {
+  const expires = Date.UTC(2026, 7, 9, 8, 7, 6)
+  const { api } = makeApi({ claude: status({ signedIn: true, expiresAt: expires, flowLabel: 'Anthropic' }) })
+  const view = await render(await mountSection(api))
+  await waitFor(() => /signedIn/.test(view.cardText('claude')))
+
+  const claude = view.cardText('claude')
+  assert.match(claude, /signedIn/)
+  assert.match(claude, /expires/)
+  assert.match(claude, /signOut/)
+  // No account or plan exists for this token, and the card must not invent
+  // rows with "unknown" to fill the space.
+  assert.doesNotMatch(claude, /account/)
+  assert.doesNotMatch(claude, /plan/)
+  assert.doesNotMatch(claude, /unknown/)
+  assert.doesNotMatch(claude, /claudeSignIn/)
+})
+
+test('the device-code notice shows the code, the address and a copy control', async () => {
+  const { api } = makeApi({
+    codex: status({
+      attempt: attempt({
+        notice: { message: 'Enter this code', url: 'https://example.test/device', code: 'ABCD-EFGH' },
+      }),
+    }),
+  })
+  const view = await render(await mountSection(api))
+  const codex = view.card('codex')
+  assert.notEqual(codex, null)
+  const text = codex.textContent ?? ''
   assert.match(text, /ABCD-EFGH/)
   // The address must be readable, not merely clickable: this is the headless
   // path, where the reader may not have a browser on this machine.
   assert.match(text, /https:\/\/example\.test\/device/)
-  assert.equal(view.container.querySelector('a')?.getAttribute('href'), 'https://example.test/device')
+  assert.equal(codex.querySelector('a')?.getAttribute('href'), 'https://example.test/device')
   assert.match(text, /copyCode/)
   assert.match(text, /cancel/)
+  // Claude has nothing running and keeps its own sign-in control.
+  assert.match(view.cardText('claude'), /claudeSignIn/)
 })
 
 test('the browser-login notice opens the page, offers the link, and tells the truth', async () => {
-  // pi-ai never opens a browser but its message says one should open. The card
-  // opens it and must not repeat that line.
   const opened = []
   const originalOpen = dom.window.open
   dom.window.open = (url) => {
     opened.push(url)
     return null
   }
-  const api = apiReturning(status())
-  api.status = async () => ({
-    ok: true,
-    value: status({
-      attempt: {
-        phase: 'running',
-        notice: { message: 'A browser window should open. Complete login to finish.', url: 'https://auth.example.test/authorize?x=1', code: null },
-        prompt: null,
-        error: null,
-      },
+  const { api } = makeApi({
+    claude: status({
+      attempt: attempt({
+        notice: {
+          message: 'A browser window should open. Complete login to finish.',
+          url: 'https://auth.example.test/authorize?x=1',
+          code: null,
+        },
+      }),
     }),
   })
   try {
-    const view = await render(await mountCard(api))
-    const text = view.text()
+    const view = await render(await mountSection(api))
+    const claude = view.card('claude')
+    assert.notEqual(claude, null)
+    const text = claude.textContent ?? ''
     assert.match(text, /browserOpening/)
     // The upstream line is replaced by one that is true in this embedding.
     assert.doesNotMatch(text, /A browser window should open/)
     assert.match(text, /copyLink/)
-    const link = view.container.querySelector('a')
+    const link = claude.querySelector('a')
     assert.equal(link?.getAttribute('href'), 'https://auth.example.test/authorize?x=1')
     assert.deepEqual(opened, ['https://auth.example.test/authorize?x=1'])
   } finally {
@@ -285,225 +393,183 @@ test('a copy button puts the thing on the clipboard', async () => {
     value: { writeText: async (value) => { written.push(value) } },
     configurable: true,
   })
-  const api = apiReturning(status())
-  api.status = async () => ({
-    ok: true,
-    value: status({
-      attempt: {
-        phase: 'running',
+  const { api } = makeApi({
+    codex: status({
+      attempt: attempt({
         notice: { message: 'Enter this code', url: 'https://example.test/device', code: 'ABCD-EFGH' },
-        prompt: null,
-        error: null,
-      },
+      }),
     }),
   })
-  const view = await render(await mountCard(api))
-  const copyButton = view.buttons().find((button) => (button.textContent ?? '').includes('copyCode'))
+  const view = await render(await mountSection(api))
+  const copyButton = view.cardButtons('codex').find((button) => (button.textContent ?? '').includes('copyCode'))
   assert.notEqual(copyButton, undefined)
   await view.click(copyButton)
   assert.deepEqual(written, ['ABCD-EFGH'])
 })
 
-test('a select prompt renders as choices rather than a text field', async () => {
-  // This is the shape pi-ai asks first: browser login or device code. Rendering
-  // it as a text field was the previous implementation's defect.
-  const view = await render(await mountCard(apiReturning(status({
-    attempt: {
-      phase: 'running',
-      notice: null,
-      prompt: {
-        kind: 'select',
-        message: 'Select OpenAI Codex login method:',
-        placeholder: null,
-        options: [
-          { id: 'browser', label: 'Browser login (default)', description: null },
-          { id: 'device_code', label: 'Device code login (headless)', description: null },
-        ],
-      },
-      error: null,
-    },
-  }))))
-  const text = view.text()
-  assert.match(text, /Select OpenAI Codex login method/)
-  assert.match(text, /Browser login/)
-  assert.match(text, /Device code login/)
-  // Two choices plus cancel — and no text input anywhere.
-  assert.equal(view.container.querySelectorAll('input').length, 0)
-  assert.equal(view.buttons().length, 3)
-})
-
-test('choosing a login method answers the flow with that option id', async () => {
-  // The flow's first question on every sign-in, and the one the previous
-  // implementation answered with a free-text field instead of a choice.
-  const answers = []
-  const api = apiReturning(status())
-  api.status = async () => ({
-    ok: true,
-    value: status({
-      attempt: {
-        phase: 'running',
-        notice: null,
+test('a Claude select prompt renders as choices and answers for Claude only', async () => {
+  // The first thing Anthropic's flow asks: browser login or copy-code login.
+  const { api, calls } = makeApi({
+    claude: status({
+      attempt: attempt({
         prompt: {
           kind: 'select',
-          message: 'Select OpenAI Codex login method:',
+          message: 'Select Anthropic login method:',
           placeholder: null,
           options: [
             { id: 'browser', label: 'Browser login (default)', description: null },
-            { id: 'device_code', label: 'Device code login (headless)', description: null },
+            { id: 'copy_code', label: 'Copy code login (headless)', description: null },
           ],
         },
-        error: null,
-      },
+      }),
     }),
   })
-  api.answer = async (value) => {
-    answers.push(value)
-    return { ok: true, value: status().attempt }
-  }
-  const view = await render(await mountCard(api))
-  const deviceCode = view.buttons().find((button) => (button.textContent ?? '').includes('Device code login'))
-  assert.notEqual(deviceCode, undefined, 'the device-code choice was not rendered as a button')
-  await view.click(deviceCode)
-  assert.deepEqual(answers, ['device_code'])
+  const view = await render(await mountSection(api))
+  const claude = view.card('claude')
+  assert.notEqual(claude, null)
+  const text = claude.textContent ?? ''
+  assert.match(text, /Select Anthropic login method/)
+  assert.match(text, /Browser login/)
+  assert.match(text, /Copy code login/)
+  // Two choices plus cancel — and no text input anywhere.
+  assert.equal(claude.querySelectorAll('input').length, 0)
+  assert.equal(view.cardButtons('claude').length, 3)
+
+  const copyCode = view.cardButtons('claude').find((button) => (button.textContent ?? '').includes('Copy code login'))
+  assert.notEqual(copyCode, undefined, 'the copy-code choice was not rendered as a button')
+  await view.click(copyCode)
+  assert.deepEqual(calls.answer, [['claude', 'copy_code']])
 })
 
-test('a text prompt renders an input and submits the typed answer', async () => {
-  const answers = []
-  const api = apiReturning(status())
-  api.answer = async (value) => {
-    answers.push(value)
-    return { ok: true, value: status().attempt }
-  }
-  api.status = async () => ({
-    ok: true,
-    value: status({
-      attempt: {
-        phase: 'running',
-        notice: null,
-        prompt: { kind: 'text', message: 'Paste the code', placeholder: 'http://localhost:1455/…', options: null },
-        error: null,
-      },
+test('a text prompt renders an input and submits the typed answer with its provider', async () => {
+  const { api, calls } = makeApi({
+    claude: status({
+      attempt: attempt({
+        prompt: { kind: 'text', message: 'Paste the code Anthropic shows after you sign in:', placeholder: 'code#state', options: null },
+      }),
     }),
   })
-  const view = await render(await mountCard(api))
-  assert.match(view.text(), /Paste the code/)
-  assert.equal(view.container.querySelector('input')?.getAttribute('placeholder'), 'http://localhost:1455/…')
-
-  const input = view.container.querySelector('input')
+  const view = await render(await mountSection(api))
+  const input = view.card('claude')?.querySelector('input')
   assert.notEqual(input, null)
+  assert.match(view.cardText('claude'), /Paste the code Anthropic shows/)
+  assert.equal(input?.getAttribute('placeholder'), 'code#state')
+
   // React tracks a controlled input's value; writing through the prototype
   // setter is what makes it see the change rather than swallow it.
   await act(async () => {
     const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set
-    setter.call(input, 'the-code')
+    setter.call(input, 'the-code#the-state')
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
   })
-  assert.equal(input.value, 'the-code', 'the controlled input did not take the typed value')
+  assert.equal(input.value, 'the-code#the-state', 'the controlled input did not take the typed value')
 
   // The form is submitted rather than the button clicked: jsdom implements no
   // default action for a submit button, so a click would never raise `submit`.
-  const form = view.container.querySelector('form')
+  const form = view.card('claude')?.querySelector('form')
   assert.notEqual(form, null, 'the text prompt has no form')
   await act(async () => {
     form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true }))
   })
-  assert.deepEqual(answers, ['the-code'])
+  assert.deepEqual(calls.answer, [['claude', 'the-code#the-state']])
 })
 
 test('an unrecognised plan tier is formatted rather than printed raw', async () => {
   // The claim is an internal identifier — `self_serve_business_prolite` is a
   // real one, and printing it verbatim makes a working card look broken.
-  const view = await render(await mountCard(apiReturning(status({
-    signedIn: true,
-    accountId: 'acct-012…cdef',
-    planType: 'self_serve_business_prolite',
-    expiresAt: Date.UTC(2026, 9, 10, 9, 4, 32),
-  }))))
-  const text = view.text()
-  assert.match(text, /Self Serve Business Prolite/)
-  assert.doesNotMatch(text, /self_serve_business_prolite/)
+  const { api } = makeApi({
+    codex: status({
+      signedIn: true,
+      accountId: 'acct-012…cdef',
+      planType: 'self_serve_business_prolite',
+      expiresAt: Date.UTC(2026, 9, 10, 9, 4, 32),
+    }),
+  })
+  const view = await render(await mountSection(api))
+  await waitFor(() => /Self Serve Business Prolite/.test(view.cardText('codex')))
+  assert.doesNotMatch(view.cardText('codex'), /self_serve_business_prolite/)
 })
 
-test('the card renders the signed-in facts and a sign-out control', async () => {
-  const view = await render(await mountCard(apiReturning(status({
-    signedIn: true,
-    accountId: 'acct-012…cdef',
-    planType: 'plus',
-    expiresAt: Date.UTC(2026, 0, 2, 3, 4, 5),
-  }))))
-  const text = view.text()
-  assert.match(text, /acct-012…cdef/)
-  assert.match(text, /planPlus/)
-  assert.match(text, /signedIn/)
-  assert.doesNotMatch(text, /unknown/)
+test('an unmounted seam, a missing flow and a missing route each speak only in their card', async () => {
+  const { api } = makeApi({ codex: status({ ready: false }) })
+  const view = await render(await mountSection(api))
+  await waitFor(() => /seamsMissing/.test(view.cardText('codex')))
+  assert.match(view.cardText('codex'), /seamsMissing/)
+  assert.match(view.cardText('claude'), /claudeSignIn/)
 })
 
-test('an unmounted seam and a missing route each say what to do', async () => {
-  const noSeam = await render(await mountCard(apiReturning(status({ ready: false }))))
-  assert.match(noSeam.text(), /seamsMissing/)
-
-  const noFlow = await render(await mountCard(apiReturning(status({ flowAvailable: false }))))
-  assert.match(noFlow.text(), /flowMissing/)
-
-  const noRoute = await render(await mountCard(apiReturning(status({ routeConfigured: false }))))
-  assert.match(noRoute.text(), /routeMissingTitle/)
-  // The route notice must not disable sign-in: the login itself still works.
-  assert.match(noRoute.text(), /signIn/)
+test('a missing flow disables that card’s sign-in button', async () => {
+  const { api } = makeApi({ claude: status({ flowAvailable: false, flowLabel: null }) })
+  const view = await render(await mountSection(api))
+  await waitFor(() => /claudeFlowMissing/.test(view.cardText('claude')))
+  assert.match(view.cardText('claude'), /claudeFlowMissing/)
+  const disabled = view.cardButtons('claude').find((button) => (button.textContent ?? '').includes('claudeSignIn'))
+  assert.equal(disabled?.disabled, true)
+  assert.match(view.cardText('codex'), /codexSignIn/)
 })
 
-test('a failed attempt shows the flow’s own message', async () => {
-  const view = await render(await mountCard(apiReturning(status({
-    attempt: { phase: 'failed', notice: null, prompt: null, error: 'Device flow timed out' },
-  }))))
-  assert.match(view.text(), /Device flow timed out/)
+test('a missing route warns in the affected card and does not disable sign-in', async () => {
+  const { api, calls } = makeApi({ claude: status({ routeConfigured: false }) })
+  const view = await render(await mountSection(api))
+  await waitFor(() => /claudeRouteMissingTitle/.test(view.cardText('claude')))
+  const claude = view.cardText('claude')
+  assert.match(claude, /claudeRouteMissingTitle/)
+  assert.match(claude, /claudeRouteMissing/)
+  assert.match(claude, /claudeSignIn/)
+  assert.doesNotMatch(view.cardText('codex'), /routeMissing/)
+  const signIn = view.cardButtons('claude').find((button) => (button.textContent ?? '').includes('claudeSignIn'))
+  assert.equal(signIn?.disabled, false)
+  await view.click(signIn)
+  assert.deepEqual(calls.signIn, ['claude'])
 })
 
-test('a card whose host interface never appears says so instead of staying blank', async () => {
-  // Mount that never resolved. The card must reach a visible failure rather than
-  // sitting on "connecting" — silence is what made the first version of this
-  // plugin indistinguishable from "not installed".
-  const view = await render(await mountCard(undefined))
+test('a failed attempt shows the flow’s own message in that card', async () => {
+  const { api } = makeApi({
+    codex: status({
+      attempt: { phase: 'failed', notice: null, prompt: null, error: 'Device flow timed out' },
+    }),
+  })
+  const view = await render(await mountSection(api))
+  await waitFor(() => /Device flow timed out/.test(view.cardText('codex')))
+  assert.match(view.cardText('codex'), /statusFailed/)
+  assert.match(view.cardText('codex'), /Device flow timed out/)
+  assert.doesNotMatch(view.cardText('claude'), /Device flow timed out/)
+  assert.match(view.cardText('claude'), /claudeSignIn/)
+})
+
+test('a page whose host interface never appears says so instead of staying blank', async () => {
+  const view = await render(await mountSection(undefined))
   assert.match(view.text(), /connecting/)
-  const deadline = Date.now() + 6000
-  while (Date.now() < deadline && !/namespaceMissing/.test(view.text())) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 250))
-    })
-  }
-  assert.match(view.text(), /namespaceMissing/)
+  await waitFor(() => /namespaceMissing/.test(view.text()), 4000)
   // And no sign-in control, because there is nothing behind it.
   assert.equal(view.buttons().length, 0)
 })
 
-test('a card whose host call throws renders the failure instead of blanking', async () => {
-  const api = apiReturning(status())
-  api.status = async () => ({ ok: false, error: { message: 'transport down' } })
-  const view = await render(await mountCard(api))
-  assert.match(view.text(), /transport down/)
+test('one card whose host call fails does not blank the other card', async () => {
+  const { api } = makeApi()
+  api.status = async (provider) => (provider === 'codex'
+    ? { ok: false, error: { message: 'transport down' } }
+    : { ok: true, value: status() })
+  const view = await render(await mountSection(api))
+  await waitFor(() => /transport down/.test(view.cardText('codex')))
+  assert.match(view.cardText('codex'), /transport down/)
+  assert.match(view.cardText('claude'), /claudeSignIn/)
 })
 
-test('the section claims one cell and the card is its whole content', async () => {
-  const face = await loadFace()
-  const slots = []
-  const ctx = {
-    effect(callback) { callback() },
-    inject(services, callback) {
-      if (services[0] === 'remote.codexAuth') callback({ ...ctx, remote: { codexAuth: apiReturning(status()), $mount: ctx.remote.$mount } })
-    },
-    locale: { register: () => () => {}, bind: () => (key) => key },
-    slots: {
-      inject(_slot, register) { register() },
-      register(options, component) { slots.push({ options, component }); return () => {} },
-    },
-    remote: { $mount: () => Promise.resolve(async () => {}) },
-  }
-  face.apply(ctx)
-  const component = slots[0].component
-  // No provider filter any more: the section is this plugin's own page, not a
-  // cell shared with every pi-ai route.
-  const element = component({})
-  assert.notEqual(element, undefined)
-  // Real React does not array-wrap a single child.
-  const child = Array.isArray(element.props.children) ? element.props.children[0] : element.props.children
-  assert.equal(child.type.name, 'CodexSignIn')
+test('one provider can be signing in while the other stays idle', async () => {
+  const { api } = makeApi({
+    codex: status({
+      attempt: attempt({
+        notice: { message: 'Enter this code', url: 'https://example.test/device', code: 'ABCD-EFGH' },
+      }),
+    }),
+  })
+  const view = await render(await mountSection(api))
+  const codex = view.cardText('codex')
+  const claude = view.cardText('claude')
+  assert.match(codex, /statusRunning/)
+  assert.match(codex, /cancel/)
+  assert.match(claude, /signedOut/)
+  assert.match(claude, /claudeSignIn/)
+  assert.doesNotMatch(claude, /ABCD-EFGH/)
 })

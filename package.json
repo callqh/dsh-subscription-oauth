@@ -1,11 +1,11 @@
 {
   "name": "dsh-codex-oauth",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
   "license": "MIT",
-  "description": "Sign in to OpenAI Codex from DeepSeek Harness with a ChatGPT Plus/Pro subscription, by driving the authorization flow llm-pi-ai already registers.",
+  "description": "Sign in to OpenAI Codex and Claude from DeepSeek Harness with a ChatGPT Plus/Pro or Claude Pro/Max subscription, by driving the authorization flows llm-pi-ai already registers.",
   "keywords": [
     "deepseek",
     "harness",
@@ -16,7 +16,9 @@
     "chatgpt",
     "oauth",
     "subscription",
-    "plugin"
+    "plugin",
+    "claude",
+    "anthropic"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit",

@@ -1,5 +1,5 @@
 /**
- * The `codexAuth` wire vocabulary, shared by both halves.
+ * The `subscriptionAuth` wire vocabulary, shared by both halves.
  *
  * Types only, and deliberately free of imports: the browser bundle needs the
  * exact shapes the host answers with, and it must not drag the host's Node-side
@@ -9,6 +9,15 @@
  *
  * @module dsh-codex-oauth/wire
  */
+
+/**
+ * The subscription sign-ins this plugin exposes.
+ *
+ * These are presentation ids, not pi-ai provider ids: the Codex flow signs into
+ * `openai-codex` and the Claude flow into `anthropic`, but a caller only needs
+ * the stable name of the card it is driving.
+ */
+export type ProviderId = 'codex' | 'claude'
 
 /** How one attempt stands. `authorized`/`cancelled` are outcomes; `failed` is not. */
 export type AttemptPhase = 'idle' | 'running' | 'authorized' | 'cancelled' | 'failed'
@@ -47,8 +56,8 @@ export interface AttemptView {
   readonly error: string | null
 }
 
-/** The whole answer to "how does Codex sign-in stand right now". */
-export interface CodexStatus {
+/** The whole answer to "how does this sign-in stand right now". */
+export interface ProviderStatus {
   /**
    * Whether the two seams this plugin drives are mounted. False means the
    * panel has nothing to offer and says so, rather than offering a button

@@ -1,48 +1,111 @@
-/* The sign-in card. Every colour, radius and border comes from a `--dsw-*`
-   token, so the card follows the host's theme in both light and dark without
-   this plugin knowing either. Class names are hashed by the build. */
+/* The subscription sign-in page and its provider cards. Every colour, radius
+   and border comes from a `--dsw-*` token, so the page follows the host's
+   theme in both light and dark without this plugin knowing either. Class
+   names are hashed by the build. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 760px;
+  padding-bottom: 24px;
+}
+
+.pageHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pageTitle {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.pageIntro {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.pageHint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.pageError {
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
 
 .root {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  background: var(--dsw-alias-bg-layer-1, transparent);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg, 12px);
+  padding: 16px;
 }
 
 .head {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 12px;
   min-height: 24px;
 }
 
+.titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
 .title {
+  margin: 0;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 22px;
 }
 
-.headSpacer {
-  flex: 1;
+.subtitle {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
-.row {
-  display: flex;
+.facts {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 6px 12px;
   align-items: baseline;
-  gap: 8px;
   font-size: 13px;
   line-height: 22px;
 }
 
 .label {
   color: var(--dsw-alias-label-tertiary);
-  flex: none;
-  min-width: 56px;
 }
 
 .value {
@@ -73,6 +136,24 @@
   color: var(--dsw-alias-state-success-primary, var(--dsw-alias-label-secondary));
   font-size: 12px;
   line-height: 18px;
+}
+
+.warning {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--dsw-alias-state-warn-tertiary, transparent);
+  border: 1px solid var(--dsw-alias-state-warn-primary, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-md, 8px);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 8px 10px;
+}
+
+.warning strong {
+  color: var(--dsw-alias-state-warn-label, var(--dsw-alias-label-primary));
+  font-weight: 600;
 }
 
 .actions {

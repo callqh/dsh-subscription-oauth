@@ -16,9 +16,10 @@
  *      resolves against the installed package;
  *   2. the entry ACTIVATES (no "did not activate" in the boot audit);
  *   3. the client bundle reaches the page's module graph;
- *   4. `/api/codexAuth/status` answers `ready: true` and `flowAvailable: true`,
- *      which is the whole Remote path — descriptor, SRC host derivation,
- *      argument marshalling, and all three nested seam injects.
+ *   4. `/api/subscriptionAuth/status` answers `ready: true` and
+ *      `flowAvailable: true` for BOTH providers, which is the whole Remote
+ *      path — descriptor, SRC host derivation, argument marshalling, and all
+ *      three nested seam injects.
  *
  * It never touches the profile it mirrors, and it removes the staging profile on
  * the way out.
@@ -32,10 +33,13 @@
  *   npx @electron/asar extract \
  *     "/Applications/DeepSeek Harness.app/Contents/Resources/app.asar" /tmp/dsh-asar
  *
+ * Extraction drops the execute bit from the `cua-macos` native helper, whose
+ * activation failure would trip the boot audit; `chmod +x` that helper first.
+ *
  * Options:
  *   --dsh <path>       dsh CLI entry point (or DSH_BIN). Required.
  *   --source <name>    profile whose patch layer is mirrored. Default: desktop.
- *   --name <name>      staging profile name. Default: codex-staging.
+ *   --name <name>      staging profile name. Default: subscription-staging.
  *   --keep             leave the staging profile in place for inspection.
  *   --startup-only     check boot and read-only RPCs without starting OAuth.
  *   --timeout <ms>     how long to wait for the boot banner. Default: 120000.
@@ -51,7 +55,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 /** Parse the flags this script understands. */
 function parseArgs(argv) {
-  const options = { source: 'desktop', name: 'codex-staging', keep: false, timeout: 120_000 }
+  const options = { source: 'desktop', name: 'subscription-staging', keep: false, timeout: 120_000 }
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index]
     const value = argv[index + 1]
@@ -173,20 +177,54 @@ async function callRemote(url, cookie, endpoint, args = {}) {
 }
 
 /**
- * Start a real sign-in, read the first question back, then withdraw it.
+ * Make sure the mirrored profile config declares both provider routes.
  *
- * Bounded and reversible by construction: `cancel()` is called on every path,
- * including the failure paths, and the probe gives up after a few seconds rather
- * than leaving an attempt running.
+ * The real profile may declare only one of them (or no llm-pi-ai entry at all),
+ * and the staging boot needs both cards to report a declared route. Existing
+ * provider declarations are left untouched; missing ones are added as empty
+ * keyless routes.
+ * @param source - the profile's patch layer.
+ * @returns the patch with both providers present.
+ */
+function ensureProviderRoutes(source) {
+  const lines = source.split('\n')
+  const start = lines.findIndex((line) => /^-\s+id:\s*llm-pi-ai\s*$/.test(line))
+  if (start === -1) {
+    return `${source.trimEnd()}\n- id: llm-pi-ai\n  name: "@deepseek-ai/dsh-llm-pi-ai"\n  config:\n    providers:\n      openai-codex: {}\n      anthropic: {}\n`
+  }
+  let end = lines.findIndex((line, index) => index > start && /^-\s/.test(line))
+  if (end === -1) end = lines.length
+  const block = lines.slice(start, end)
+  const providersIndex = block.findIndex((line) => /^\s{4}providers:\s*$/.test(line))
+  if (providersIndex === -1) {
+    lines.splice(end, 0, '    providers:', '      openai-codex: {}', '      anthropic: {}')
+    return lines.join('\n')
+  }
+  const missing = []
+  if (!block.some((line) => /^\s{6}openai-codex\s*:/.test(line))) missing.push('      openai-codex: {}')
+  if (!block.some((line) => /^\s{6}anthropic\s*:/.test(line))) missing.push('      anthropic: {}')
+  lines.splice(start + providersIndex + 1, 0, ...missing)
+  return lines.join('\n')
+}
+
+/**
+ * Start a real sign-in for one provider, read the first question back, then
+ * withdraw it.
+ *
+ * Bounded and reversible by construction: `cancel(provider)` is called on every
+ * path, including the failure paths, and the probe gives up after a few seconds
+ * rather than leaving an attempt running.
  *
  * @param url - the banner URL.
  * @param cookie - the session cookie.
  * @param check - the assertion recorder.
+ * @param provider - the presentation id, `codex` or `claude`.
+ * @param expectedIds - the login-method option ids this provider's flow offers.
  */
-async function signInProbe(url, cookie, check) {
-  const started = await callRemote(url, cookie, 'codexAuth/signIn')
+async function signInProbe(url, cookie, check, provider, expectedIds) {
+  const started = await callRemote(url, cookie, 'subscriptionAuth/signIn', { provider })
   if (started?.ok !== true) {
-    check('codexAuth/signIn starts a real attempt', false, JSON.stringify(started?.error ?? null))
+    check(`subscriptionAuth/signIn starts a real ${provider} attempt`, false, JSON.stringify(started?.error ?? null))
     return
   }
   let prompt = null
@@ -195,20 +233,20 @@ async function signInProbe(url, cookie, check) {
   try {
     while (Date.now() < deadline) {
       await new Promise((done) => setTimeout(done, 400))
-      const current = await callRemote(url, cookie, 'codexAuth/status')
+      const current = await callRemote(url, cookie, 'subscriptionAuth/status', { provider })
       phase = current?.value?.attempt?.phase ?? phase
       prompt = current?.value?.attempt?.prompt ?? null
       if (prompt !== null || phase !== 'running') break
     }
-    check('codexAuth/signIn starts a real attempt', phase === 'running', String(phase))
-    check('the flow\'s first question is relayed as a select', prompt?.kind === 'select', JSON.stringify(prompt))
+    check(`subscriptionAuth/signIn starts a real ${provider} attempt`, phase === 'running', String(phase))
+    check(`the ${provider} flow\'s first question is relayed as a select`, prompt?.kind === 'select', JSON.stringify(prompt))
     const ids = Array.isArray(prompt?.options) ? prompt.options.map((option) => option.id) : []
-    check('the login-method choices survive the relay', ids.includes('browser') && ids.includes('device_code'), JSON.stringify(ids))
+    check(`the ${provider} login-method choices survive the relay`, expectedIds.every((id) => ids.includes(id)), JSON.stringify(ids))
   } finally {
     // Always withdrawn: a cancelled attempt commits nothing and leaves no
     // half-finished authorization behind.
-    const cancelled = await callRemote(url, cookie, 'codexAuth/cancel')
-    check('withdrawing the probe attempt settles it as cancelled', cancelled?.value?.phase === 'cancelled', JSON.stringify(cancelled?.value ?? cancelled?.error ?? null))
+    const cancelled = await callRemote(url, cookie, 'subscriptionAuth/cancel', { provider })
+    check(`withdrawing the ${provider} probe attempt settles it as cancelled`, cancelled?.value?.phase === 'cancelled', JSON.stringify(cancelled?.value ?? cancelled?.error ?? null))
   }
 }
 
@@ -284,8 +322,8 @@ async function browserProbe(url, check, screenshotPath) {
     check('its settings section registered', lines.some((line) => line.includes('section')), lines.join(' | '))
 
     // The nav label follows the UI language, so both spellings are accepted.
-    const tab = page.getByRole('button', { name: /Codex sign-in|Codex 登录/, exact: true })
-    check('the section appears in the settings nav', await tab.count() > 0, 'no Codex entry in the sidebar')
+    const tab = page.getByRole('button', { name: /Subscriptions|订阅登录/, exact: true })
+    check('the section appears in the settings nav', await tab.count() > 0, 'no Subscriptions entry in the sidebar')
     if (await tab.count() > 0) {
       await tab.first().click()
       await page.waitForTimeout(2000)
@@ -294,8 +332,8 @@ async function browserProbe(url, check, screenshotPath) {
     const dialog = page.locator('[role="dialog"]').first()
     const text = await dialog.innerText().catch(() => '')
     // Signed out, because this home holds no credential.
-    check('the card renders its signed-out state', /Not signed in|未登录/.test(text), text.replace(/\n/g, ' ').slice(0, 160))
-    check('the card offers a sign-in control', await dialog.locator('button').count() > 0, 'no control in the card')
+    check('both cards render their signed-out state', /Not signed in|未登录/.test(text) && /OpenAI Codex/.test(text) && /Claude/.test(text), text.replace(/\n/g, ' ').slice(0, 220))
+    check('the cards offer sign-in controls', await dialog.locator('button').count() >= 2, 'no control in the cards')
 
     if (screenshotPath !== undefined) {
       const target = resolve(root, screenshotPath)
@@ -309,33 +347,35 @@ async function browserProbe(url, check, screenshotPath) {
 }
 
 /**
- * Take the browser-login branch, which is the default and the more interesting
- * half: it starts pi-ai's loopback callback server and then asks a second,
- * differently-shaped question.
+ * Take the browser-login branch of one provider, which is the default and the
+ * more interesting half: it starts pi-ai's loopback callback server and then
+ * asks a second, differently-shaped question.
  *
- * Still no outbound traffic. `createAuthorizationFlow` builds the authorize URL
- * entirely from local PKCE material, and `startLocalOAuthServer` binds
- * `127.0.0.1:1455` — so what this exercises is the two things a user meets on
- * the default path and nothing that leaves the machine.
+ * Still no outbound traffic. The authorize URL is built entirely from local
+ * PKCE material, and the callback server binds a loopback port — so what this
+ * exercises is the two things a user meets on the default path and nothing
+ * that leaves the machine.
  *
- * Three things are asserted that the select probe cannot reach:
+ * Four things are asserted that the select probe cannot reach:
  *
  * 1. the `auth_url` notice is relayed with its URL and no code;
  * 2. the callback server really is listening — proven by its own "State
  *    mismatch" answer, which only pi-ai's server produces;
- * 3. the `manual_code` question arrives as a `text` prompt, the second of the
- *    two prompt shapes, and the one the card renders as an input;
- * 4. cancelling releases the port. A listener leaked per attempt would be a real
- *    bug and is invisible from the UI.
+ * 3. the follow-up question arrives as a text prompt, the second of the two
+ *    prompt shapes, and the one the card renders as an input;
+ * 4. cancelling releases the port. A listener leaked per attempt would be a
+ *    real bug and is invisible from the UI.
  *
  * @param url - the banner URL.
  * @param cookie - the session cookie.
  * @param check - the assertion recorder.
+ * @param probe - provider, authorize prefix, callback URL and prompt matcher.
  */
-async function browserLoginProbe(url, cookie, check) {
-  const started = await callRemote(url, cookie, 'codexAuth/signIn')
+async function browserLoginProbe(url, cookie, check, probe) {
+  const { provider, authorizePrefix, callbackUrl, promptPattern } = probe
+  const started = await callRemote(url, cookie, 'subscriptionAuth/signIn', { provider })
   if (started?.ok !== true) {
-    check('the browser branch starts', false, JSON.stringify(started?.error ?? null))
+    check(`the ${provider} browser branch starts`, false, JSON.stringify(started?.error ?? null))
     return
   }
   let notice = null
@@ -345,15 +385,15 @@ async function browserLoginProbe(url, cookie, check) {
     // Wait for the first question, then answer it.
     while (Date.now() < deadline) {
       await new Promise((done) => setTimeout(done, 300))
-      const current = await callRemote(url, cookie, 'codexAuth/status')
+      const current = await callRemote(url, cookie, 'subscriptionAuth/status', { provider })
       if (current?.value?.attempt?.prompt?.kind === 'select') break
     }
-    const answered = await callRemote(url, cookie, 'codexAuth/answer', { value: 'browser' })
-    check('answering the login-method question is accepted', answered?.ok === true, JSON.stringify(answered?.error ?? null))
+    const answered = await callRemote(url, cookie, 'subscriptionAuth/answer', { provider, value: 'browser' })
+    check(`answering the ${provider} login-method question is accepted`, answered?.ok === true, JSON.stringify(answered?.error ?? null))
 
     while (Date.now() < deadline) {
       await new Promise((done) => setTimeout(done, 300))
-      const current = await callRemote(url, cookie, 'codexAuth/status')
+      const current = await callRemote(url, cookie, 'subscriptionAuth/status', { provider })
       const attempt = current?.value?.attempt ?? {}
       notice = attempt.notice ?? notice
       prompt = attempt.prompt ?? prompt
@@ -361,13 +401,13 @@ async function browserLoginProbe(url, cookie, check) {
     }
 
     check(
-      'the authorize URL is relayed as a notice with no code',
-      typeof notice?.url === 'string' && notice.url.startsWith('https://auth.openai.com/oauth/authorize') && notice.code === null,
+      `the ${provider} authorize URL is relayed as a notice with no code`,
+      typeof notice?.url === 'string' && notice.url.startsWith(authorizePrefix) && notice.code === null,
       JSON.stringify(notice),
     )
     check(
-      'the follow-up question arrives as a text prompt',
-      prompt?.kind === 'text' && /authorization code|redirect URL/i.test(prompt.message ?? ''),
+      `the ${provider} follow-up question arrives as a text prompt`,
+      prompt?.kind === 'text' && promptPattern.test(prompt.message ?? ''),
       JSON.stringify(prompt),
     )
 
@@ -375,28 +415,28 @@ async function browserLoginProbe(url, cookie, check) {
     let callbackStatus = null
     let callbackBody = ''
     try {
-      const response = await fetch('http://127.0.0.1:1455/auth/callback?state=not-our-state')
+      const response = await fetch(callbackUrl)
       callbackStatus = response.status
       callbackBody = await response.text()
     } catch (error) {
       callbackBody = String(error)
     }
     check(
-      'the loopback callback server is listening',
+      `the ${provider} loopback callback server is listening`,
       callbackStatus === 400 && callbackBody.includes('State mismatch'),
       `HTTP ${String(callbackStatus)} ${callbackBody.slice(0, 80)}`,
     )
   } finally {
-    const cancelled = await callRemote(url, cookie, 'codexAuth/cancel')
-    check('the browser-branch attempt is withdrawn', cancelled?.value?.phase === 'cancelled', JSON.stringify(cancelled?.value ?? cancelled?.error ?? null))
+    const cancelled = await callRemote(url, cookie, 'subscriptionAuth/cancel', { provider })
+    check(`the ${provider} browser-branch attempt is withdrawn`, cancelled?.value?.phase === 'cancelled', JSON.stringify(cancelled?.value ?? cancelled?.error ?? null))
     await new Promise((done) => setTimeout(done, 700))
     let released = false
     try {
-      await fetch('http://127.0.0.1:1455/auth/callback?state=not-our-state')
+      await fetch(callbackUrl)
     } catch {
       released = true
     }
-    check('cancelling releases the callback port', released, 'the loopback port is still answering')
+    check(`cancelling releases the ${provider} callback port`, released, 'the loopback port is still answering')
   }
 }
 
@@ -455,11 +495,10 @@ await writeFile(join(stageDir, 'package.json'), `${JSON.stringify({
   dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-codex-oauth'] } },
   dependencies: { 'dsh-codex-oauth': `file:${archive}` },
 }, null, 2)}\n`)
-// The route the card needs is part of the mirror too: without it the probe
-// reports `routeConfigured: false` and the sign-in would not make Codex usable.
-const patch = sourcePatch.trimEnd().includes('id: llm-pi-ai')
-  ? sourcePatch
-  : `${sourcePatch.trimEnd()}\n- id: llm-pi-ai\n  name: "@deepseek-ai/dsh-llm-pi-ai"\n  config:\n    providers:\n      openai-codex: {}\n`
+// The routes the cards need are part of the mirror too: without them the probe
+// reports `routeConfigured: false` and a sign-in would not make the models
+// usable. Existing provider config is preserved; missing routes are added.
+const patch = ensureProviderRoutes(sourcePatch)
 await writeFile(join(stageDir, 'cordis.patch.yml'), patch)
 
 process.stdout.write('stage-verify: installing the staging profile\n')
@@ -493,18 +532,21 @@ try {
   const account = await callRemote(url, session.cookie, 'account/getState')
   check('built-in account service remains available', account?.ok === true, JSON.stringify(account?.error ?? null))
 
-  const status = await callRemote(url, session.cookie, 'codexAuth/status')
-  check('codexAuth/status answers', status?.ok === true, JSON.stringify(status?.error ?? null))
-  const value = status?.value ?? {}
-  check('the one host call reports ready', value.ready === true, JSON.stringify(value))
-  check('the llm-pi-ai flow is registered for openai-codex', value.flowAvailable === true, JSON.stringify(value))
-  check('the profile declares the codex route', value.routeConfigured === true, JSON.stringify(value))
+  for (const provider of ['codex', 'claude']) {
+    const status = await callRemote(url, session.cookie, 'subscriptionAuth/status', { provider })
+    check(`subscriptionAuth/status answers for ${provider}`, status?.ok === true, JSON.stringify(status?.error ?? null))
+    const value = status?.value ?? {}
+    check(`the ${provider} host call reports ready`, value.ready === true, JSON.stringify(value))
+    check(`the llm-pi-ai flow is registered for ${provider}`, value.flowAvailable === true, JSON.stringify(value))
+    check(`the profile declares the ${provider} route`, value.routeConfigured === true, JSON.stringify(value))
+    check(`the ${provider} flow has a label`, typeof value.flowLabel === 'string' && value.flowLabel.length > 0, JSON.stringify(value.flowLabel))
+  }
 
-  // The one method with an argument: this is what proves the wire field the
-  // client declares matches the host method's own parameter name.
-  const answered = await callRemote(url, session.cookie, 'codexAuth/answer', { value: 'browser' })
+  // A method with both a provider and a value: this is what proves the wire
+  // fields the client declares match the host method's own parameter names.
+  const answered = await callRemote(url, session.cookie, 'subscriptionAuth/answer', { provider: 'claude', value: 'browser' })
   check(
-    'codexAuth/answer reaches the host method with its argument',
+    'subscriptionAuth/answer reaches the host method with both arguments',
     answered?.ok === false && /没有等待回答的问题/.test(answered?.error?.message ?? ''),
     JSON.stringify(answered?.error ?? answered?.value ?? null),
   )
@@ -514,17 +556,18 @@ try {
   // is what makes the route configurable — and a route the page cannot show is
   // a route the user cannot fix.
   const directory = await callRemote(url, session.cookie, 'llm/listConfigurableProviders')
-  const codexRow = Array.isArray(directory?.value)
-    ? directory.value.find((entry) => entry?.provider === 'openai-codex')
-    : undefined
-  check('the Models page lists the openai-codex row', codexRow !== undefined, JSON.stringify(directory?.value ?? directory?.error ?? null))
-  check(
-    'the row is addressable in the profile config',
-    Array.isArray(codexRow?.settingsPath)
-      && codexRow.settingsPath.join('.') === 'providers.openai-codex'
-      && codexRow.settingsNs === 'llm-pi-ai',
-    `settingsNs=${JSON.stringify(codexRow?.settingsNs)} path=${JSON.stringify(codexRow?.settingsPath)}`,
-  )
+  const directoryRows = Array.isArray(directory?.value) ? directory.value : []
+  for (const [providerId, provider] of [['openai-codex', 'codex'], ['anthropic', 'claude']]) {
+    const row = directoryRows.find((entry) => entry?.provider === providerId)
+    check(`the Models page lists the ${providerId} row`, row !== undefined, JSON.stringify(directory?.value ?? directory?.error ?? null))
+    check(
+      `the ${providerId} row is addressable in the profile config`,
+      Array.isArray(row?.settingsPath)
+        && row.settingsPath.join('.') === `providers.${providerId}`
+        && row.settingsNs === 'llm-pi-ai',
+      `settingsNs=${JSON.stringify(row?.settingsNs)} path=${JSON.stringify(row?.settingsPath)}`,
+    )
+  }
 
   // The prompt relay, against the REAL flow.
   //
@@ -534,8 +577,20 @@ try {
   // the one interaction a user cannot avoid and the one the previous
   // implementation got wrong (it rendered this choice as a free-text field).
   if (options.startupOnly !== true) {
-    await signInProbe(url, session.cookie, check)
-    await browserLoginProbe(url, session.cookie, check)
+    await signInProbe(url, session.cookie, check, 'codex', ['browser', 'device_code'])
+    await signInProbe(url, session.cookie, check, 'claude', ['browser', 'copy_code'])
+    await browserLoginProbe(url, session.cookie, check, {
+      provider: 'codex',
+      authorizePrefix: 'https://auth.openai.com/oauth/authorize',
+      callbackUrl: 'http://127.0.0.1:1455/auth/callback?state=not-our-state',
+      promptPattern: /authorization code|redirect URL/i,
+    })
+    await browserLoginProbe(url, session.cookie, check, {
+      provider: 'claude',
+      authorizePrefix: 'https://claude.ai/oauth/authorize',
+      callbackUrl: 'http://127.0.0.1:53692/callback?state=not-our-state',
+      promptPattern: /authorization code|redirect URL/i,
+    })
   }
 
   if (options.browser === true || options.screenshot !== undefined) {

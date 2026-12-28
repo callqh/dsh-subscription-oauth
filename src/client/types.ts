@@ -59,8 +59,8 @@ export interface SlotsService {
  * The one Remote namespace this plugin mounts.
  *
  * Indexable because the namespace service is reached by name off the same
- * object — `ctx.remote.codexAuth` — once the corresponding service key is
- * available.
+ * object — `ctx.remote.subscriptionAuth` — once the corresponding service key
+ * is available.
  */
 export interface RemoteService {
   $mount(contribution: unknown): Promise<() => Promise<void>>

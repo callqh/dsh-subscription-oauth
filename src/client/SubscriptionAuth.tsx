@@ -1,20 +1,24 @@
 /**
- * The Codex sign-in card, rendered inside the `openai-codex` provider row on
- * the Models settings page.
+ * The subscription sign-in page, rendered in its own `settings.section`.
  *
- * Everything it shows comes from one host call, `status()`, and it renders the
- * four states a user can be in: not signed in, signing in (which includes
- * whatever question the flow is currently asking), signed in, and unable to
- * sign in at all. It never holds a credential and never sees a token.
+ * One page, one card per provider. The page only waits for the host's Remote
+ * namespace; each card owns its status, its running attempt, its timers and
+ * its own error boundary, so a login in progress — or a render failure — for
+ * one vendor never touches the other.
  *
- * The polling is deliberate and bounded: it runs only while an attempt is in
- * flight, at a little over a second, and stops the moment the flow settles.
+ * Everything a card shows comes from `status(provider)`, and it renders the
+ * states a user can be in: not signed in, signing in (including whatever
+ * question the flow is currently asking), signed in, and unable to sign in at
+ * all. It never holds a credential and never sees a token.
+ *
+ * The polling is deliberately bounded: a card polls only while its own attempt
+ * is in flight, a little over a second, and stops the moment the flow settles.
  * The alternative — a stream or event channel — needs a hand-written
  * descriptor for a non-unary method, and a wrong descriptor there fails at
  * mount rather than at runtime, which is a worse trade for a flow whose whole
  * interactive window is a couple of minutes.
  *
- * @module dsh-codex-oauth/client/CodexSignIn
+ * @module dsh-codex-oauth/client/SubscriptionAuth
  */
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import {
@@ -23,64 +27,61 @@ import {
   IconLinkOutlineRegular,
   IconLoadingOutlineRegular,
   Input,
-  StateDot,
+  Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { NAMESPACE, unwrap, type CodexApi } from './api.ts'
+import { unwrap, type SubscriptionAuthApi } from './api.ts'
+import { CardErrorBoundary } from './ErrorBoundary.tsx'
+import { PROVIDER_UI, type ProviderCardCopy } from './providers.ts'
 import type { MessageKey } from './locales.ts'
-import type { AttemptView, CodexStatus } from '../wire.ts'
-import styles from './CodexSignIn.module.css'
+import type { AttemptView, ProviderStatus } from '../wire.ts'
+import styles from './SubscriptionAuth.module.css'
 
 /** How often a running attempt is re-read. Short enough to feel live. */
 const POLL_MS = 1200
-
-/** What the card needs to render. */
-export interface CodexSignInProps {
-  /**
-   * The Remote namespace, or undefined while it is not published yet.
-   *
-   * A getter rather than a value: `$mount` creates the namespace asynchronously,
-   * and the card is registered before that finishes. Holding a value would mean
-   * either gating the card's existence on the mount — which is how a failure
-   * becomes invisible — or freezing `undefined` forever.
-   */
-  readonly getApi: () => CodexApi | undefined
-  readonly t: (key: MessageKey) => string
-}
-
-/** How the card stands with the host interface. */
-type RemotePhase = 'connecting' | 'ready' | 'missing'
 
 /**
  * How often to look for the namespace, and how many times before giving up.
  *
  * The namespace is created in this same page, moments after `$mount` resolves,
  * so a couple of seconds is already generous. The budget is deliberately short:
- * a card stuck on "connecting" is the same silence the give-up state exists to
+ * a page stuck on "connecting" is the same silence the give-up state exists to
  * remove, and two seconds of it is a diagnostic rather than a hang.
  */
 const CONNECT_MS = 250
 const CONNECT_ATTEMPTS = 8
 
-/** A line the card adds below its controls, in one of three tones. */
+/** What the page needs to render. */
+export interface SubscriptionAuthProps {
+  /**
+   * The Remote namespace, or undefined while it is not published yet.
+   *
+   * A getter rather than a value: `$mount` creates the namespace asynchronously,
+   * and the section is registered before that finishes. Holding a value would
+   * mean either gating the section's existence on the mount — which is how a
+   * failure becomes invisible — or freezing `undefined` forever.
+   */
+  readonly getApi: () => SubscriptionAuthApi | undefined
+  readonly t: (key: MessageKey) => string
+}
+
+/** How the page stands with the host interface. */
+type RemotePhase = 'connecting' | 'ready' | 'missing'
+
+/** A line a card adds below its controls, in one of three tones. */
 type Flash = { readonly tone: 'error' | 'notice' | 'done'; readonly text: string }
 
 /** The phase an attempt is in, defaulted so the first render has one. */
-function phaseOf(status: CodexStatus | null): AttemptView['phase'] {
+function phaseOf(status: ProviderStatus | null): AttemptView['phase'] {
   return status?.attempt.phase ?? 'idle'
 }
 
 /**
- * Render the sign-in surface.
- * @param props - the mounted Remote namespace and the bound dictionary.
- * @returns the card.
+ * Render the subscription sign-in page.
+ * @param props - the mounted Remote namespace getter and the bound dictionary.
+ * @returns the page.
  */
-export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
-  const [remote, setRemote] = useState<RemotePhase>('connecting')
-  const [status, setStatus] = useState<CodexStatus | null>(null)
-  const [flash, setFlash] = useState<Flash | null>(null)
-  const [answer, setAnswer] = useState('')
-  const [copied, setCopied] = useState('')
-  const [busy, setBusy] = useState(false)
+export function SubscriptionAuth({ getApi, t }: SubscriptionAuthProps): ReactElement {
+  const [remote, setRemote] = useState<RemotePhase>(() => (getApi() === undefined ? 'connecting' : 'ready'))
   const mounted = useRef(true)
 
   useEffect(() => {
@@ -89,57 +90,106 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
     // ledger, so reaching this line means registration landed AND the settings
     // page selected it. Paired with the entry's own breadcrumb, it separates
     // "never registered" from "registered but never selected".
-    console.info('[dsh-codex-oauth] card mounted in its settings section')
+    console.info('[dsh-codex-oauth] subscription sign-in page mounted in its settings section')
     return () => {
       mounted.current = false
     }
   }, [])
 
-  /**
-   * Re-read the whole state. Never throws at the caller.
-   * @returns the status, or null when the host is not reachable yet.
-   */
-  const reload = useCallback(async (): Promise<CodexStatus | null> => {
-    const api = getApi()
-    if (api === undefined) {
-      if (mounted.current) setRemote((phase) => (phase === 'missing' ? phase : 'connecting'))
-      return null
-    }
-    if (mounted.current) setRemote('ready')
-    try {
-      const next = unwrap(await api.status())
-      if (mounted.current) setStatus(next)
-      return next
-    } catch (error) {
-      if (mounted.current) setFlash({ tone: 'error', text: messageOf(error) })
-      return null
-    }
-  }, [getApi])
-
-  // Wait for the namespace, then give up loudly. A card that says "connecting"
+  // Wait for the namespace, then give up loudly. A page that says "connecting"
   // forever would be the same silence this state exists to remove.
   useEffect(() => {
     if (remote !== 'connecting') return undefined
     let cancelled = false
     let attempts = 0
     let timer: ReturnType<typeof setTimeout> | null = null
-    const tick = async (): Promise<void> => {
-      const next = await reload()
-      if (cancelled || next !== null) return
+    const tick = (): void => {
+      if (cancelled) return
+      if (getApi() !== undefined) {
+        setRemote('ready')
+        return
+      }
       attempts += 1
       if (attempts >= CONNECT_ATTEMPTS) {
         setRemote('missing')
-        console.warn(`[dsh-codex-oauth] the ${NAMESPACE} Remote namespace never appeared`)
+        console.warn('[dsh-codex-oauth] the subscriptionAuth Remote namespace never appeared')
         return
       }
-      timer = setTimeout(() => { void tick() }, CONNECT_MS)
+      timer = setTimeout(tick, CONNECT_MS)
     }
-    void tick()
+    tick()
     return () => {
       cancelled = true
       if (timer !== null) clearTimeout(timer)
     }
-  }, [remote, reload])
+  }, [remote, getApi])
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.pageHead}>
+        <h2 className={styles.pageTitle}>{t('heading')}</h2>
+        <p className={styles.pageIntro}>{t('intro')}</p>
+      </header>
+      {remote === 'ready'
+        ? (
+            <div className={styles.cards}>
+              {PROVIDER_UI.map((provider) => (
+                <CardErrorBoundary key={provider.id} labels={{ title: t('failed'), retry: t('retry') }}>
+                  <ProviderCard provider={provider} getApi={getApi} t={t} />
+                </CardErrorBoundary>
+              ))}
+            </div>
+          )
+        : remote === 'missing'
+          ? <div className={styles.pageError}>{t('namespaceMissing')}</div>
+          : <div className={styles.pageHint}>{t('connecting')}</div>}
+    </div>
+  )
+}
+
+/** One provider's card. Its state and timers are entirely its own. */
+function ProviderCard({ provider, getApi, t }: {
+  readonly provider: ProviderCardCopy
+  readonly getApi: () => SubscriptionAuthApi | undefined
+  readonly t: (key: MessageKey) => string
+}): ReactElement {
+  const [status, setStatus] = useState<ProviderStatus | null>(null)
+  const [flash, setFlash] = useState<Flash | null>(null)
+  const [answer, setAnswer] = useState('')
+  const [copied, setCopied] = useState('')
+  const [busy, setBusy] = useState(false)
+  const mounted = useRef(true)
+  const opened = useRef('')
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  /**
+   * Re-read this provider's status. Never throws at the caller.
+   * @returns the status, or null when the host is not reachable.
+   */
+  const reload = useCallback(async (): Promise<ProviderStatus | null> => {
+    const api = getApi()
+    if (api === undefined) return null
+    try {
+      const next = unwrap(await api.status(provider.id))
+      if (mounted.current) setStatus(next)
+      return next
+    } catch (error) {
+      if (mounted.current) setFlash({ tone: 'error', text: messageOf(error) })
+      return null
+    }
+  }, [getApi, provider.id])
+
+  // Read once on mount. An attempt left running on the host by a reloaded page
+  // is picked up by the polling effect below as soon as this answer lands.
+  useEffect(() => {
+    void reload()
+  }, [reload])
 
   const phase = phaseOf(status)
 
@@ -158,7 +208,7 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
         return
       }
       setBusy(false)
-      if (next.attempt.phase === 'authorized') setFlash({ tone: 'done', text: t('done') })
+      if (next.attempt.phase === 'authorized') setFlash({ tone: 'done', text: t(provider.done) })
       else if (next.attempt.phase === 'cancelled') setFlash({ tone: 'notice', text: t('cancelled') })
     }
     timer = setTimeout(() => { void tick() }, POLL_MS)
@@ -166,13 +216,13 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
       cancelled = true
       if (timer !== null) clearTimeout(timer)
     }
-  }, [phase, reload, t])
+  }, [phase, reload, t, provider.done])
 
   /** Run one host action, surfacing whatever it says. */
-  const run = useCallback(async (action: (api: CodexApi) => Promise<unknown>): Promise<void> => {
+  const run = useCallback(async (action: (api: SubscriptionAuthApi) => Promise<unknown>): Promise<void> => {
     const api = getApi()
     if (api === undefined) {
-      setRemote('missing')
+      setFlash({ tone: 'error', text: t('namespaceMissing') })
       return
     }
     setBusy(true)
@@ -180,18 +230,18 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
     try {
       await action(api)
     } catch (error) {
-      setFlash({ tone: 'error', text: messageOf(error) })
+      if (mounted.current) setFlash({ tone: 'error', text: messageOf(error) })
     } finally {
       if (mounted.current) setBusy(false)
     }
-  }, [getApi])
+  }, [getApi, t])
 
   const start = (): void => {
     // A fresh attempt gets a fresh page: the URL differs per attempt anyway,
     // but clearing this keeps the auto-open honest if a host ever reuses one.
     opened.current = ''
     void run(async (api) => {
-      const attempt = unwrap(await api.signIn())
+      const attempt = unwrap(await api.signIn(provider.id))
       setAnswer('')
       await reload()
       if (attempt.phase === 'failed') setFlash({ tone: 'error', text: attempt.error ?? t('failed') })
@@ -200,7 +250,7 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
 
   const send = (value: string): void => {
     void run(async (api) => {
-      unwrap(await api.answer(value))
+      unwrap(await api.answer(provider.id, value))
       setAnswer('')
       await reload()
     })
@@ -208,16 +258,16 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
 
   const cancel = (): void => {
     void run(async (api) => {
-      unwrap(await api.cancel())
+      unwrap(await api.cancel(provider.id))
       setFlash({ tone: 'notice', text: t('cancelled') })
       await reload()
     })
   }
 
   const signOut = (): void => {
-    if (!window.confirm(t('signOutConfirm'))) return
+    if (!window.confirm(t(provider.signOutConfirm))) return
     void run(async (api) => {
-      setStatus(unwrap(await api.signOut()))
+      setStatus(unwrap(await api.signOut(provider.id)))
       setFlash(null)
     })
   }
@@ -238,12 +288,10 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
   const noticeUrl = status?.attempt.notice?.url ?? null
   const noticeCode = status?.attempt.notice?.code ?? null
 
-  // The flow tells the human a browser window should open, because the Codex
-  // CLI it was written for opens one. Nothing in the harness does, so the card
-  // opens it instead — once per distinct URL, and on a best-effort basis: a
-  // popup the browser suppresses leaves the link and the copy button below
-  // doing the job.
-  const opened = useRef('')
+  // The flow tells the human a browser window should open, because the CLIs it
+  // was written for open one. Nothing in the harness does, so the card opens it
+  // instead — once per distinct URL, and on a best-effort basis: a popup the
+  // browser suppresses leaves the link and the copy button below doing the job.
   useEffect(() => {
     if (noticeUrl === null || noticeCode !== null) return
     if (opened.current === noticeUrl) return
@@ -261,52 +309,60 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
   const ready = status?.ready !== false
   const canSignIn = ready && status?.flowAvailable === true
   const attempt = status?.attempt ?? null
+  const tagTone: 'success' | 'info' | 'danger' | 'neutral' = signedIn
+    ? 'success'
+    : running ? 'info' : phase === 'failed' ? 'danger' : 'neutral'
+  const tagLabel = signedIn
+    ? t('signedIn')
+    : running ? t('statusRunning') : phase === 'failed' ? t('statusFailed') : t('signedOut')
 
   return (
-    <div className={styles.root}>
+    <section className={styles.root} data-provider={provider.id} aria-label={t(provider.title)}>
       <div className={styles.head}>
-        <span className={styles.title}>{t('title')}</span>
-        <span className={styles.headSpacer} />
-        <StateDot state={signedIn ? 'done' : running ? 'ongoing' : 'idle'} />
-        <span className={styles.hint}>
-          {running ? t('signingIn') : signedIn ? t('signedIn') : t('signedOut')}
-        </span>
+        <div className={styles.titles}>
+          <h3 className={styles.title}>{t(provider.title)}</h3>
+          <span className={styles.subtitle}>{t(provider.subtitle)}</span>
+        </div>
+        {status === null ? null : <Tag tone={tagTone}>{tagLabel}</Tag>}
       </div>
 
       <div className={styles.body}>
-        {remote === 'missing'
-          ? <div className={styles.error}>{t('namespaceMissing')}</div>
-          : status === null
-            ? <div className={styles.hint}>{remote === 'connecting' ? t('connecting') : t('checking')}</div>
-            : !ready
+        {status === null
+          ? <div className={styles.hint}>{t('checking')}</div>
+          : !ready
             ? <div className={styles.error}>{t('seamsMissing')}</div>
             : signedIn
               ? (
-                  <>
-                    <div className={styles.row}>
-                      <span className={styles.label}>{t('account')}</span>
-                      <span className={styles.value}>{status.accountId ?? t('unknown')}</span>
-                    </div>
-                    <div className={styles.row}>
-                      <span className={styles.label}>{t('plan')}</span>
-                      <span className={styles.value}>{planLabel(status.planType, t)}</span>
-                    </div>
-                    <div className={styles.row}>
-                      <span className={styles.label}>{t('expires')}</span>
-                      <span className={styles.value}>{timeLabel(status.expiresAt, t)}</span>
-                    </div>
-                  </>
+                  <div className={styles.facts}>
+                    {status.accountId === null
+                      ? null
+                      : (
+                          <>
+                            <span className={styles.label}>{t('account')}</span>
+                            <span className={styles.value}>{status.accountId}</span>
+                          </>
+                        )}
+                    {status.planType === null
+                      ? null
+                      : (
+                          <>
+                            <span className={styles.label}>{t('plan')}</span>
+                            <span className={styles.value}>{planLabel(status.planType, t)}</span>
+                          </>
+                        )}
+                    <span className={styles.label}>{t('expires')}</span>
+                    <span className={styles.value}>{timeLabel(status.expiresAt, t)}</span>
+                  </div>
                 )
               : running && attempt !== null
                 ? <AttemptBody attempt={attempt} t={t} onCopy={copy} copied={copied} answer={answer} onAnswerChange={setAnswer} onSend={send} busy={busy} />
-                : <div className={styles.hint}>{status.flowAvailable ? t('signInHint') : t('flowMissing')}</div>}
+                : <div className={styles.hint}>{status.flowAvailable ? t(provider.signInHint) : t(provider.flowMissing)}</div>}
 
         {status !== null && status.routeConfigured === false
           ? (
-              <div className={styles.error}>
-                <strong>{t('routeMissingTitle')}</strong>
-                <br />
-                {t('routeMissing')}
+              <div className={styles.warning}>
+                <strong>{t(provider.routeMissingTitle)}</strong>
+                <span>{t(provider.routeMissing)}</span>
               </div>
             )
           : null}
@@ -322,27 +378,31 @@ export function CodexSignIn({ getApi, t }: CodexSignInProps): ReactElement {
             : flash.tone === 'done' ? styles.done : styles.notice}>{flash.text}</div>}
       </div>
 
-      <div className={styles.actions}>
-        {!ready || remote !== 'ready' ? null : signedIn
-          ? <Button variant="outline" size="sm" disabled={busy} onClick={signOut}>{t('signOut')}</Button>
-          : running
-            ? <Button variant="outline" size="sm" disabled={busy} onClick={cancel}>{t('cancel')}</Button>
-            : (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={busy || !canSignIn}
-                  icon={busy ? <IconLoadingOutlineRegular size={16} className={styles.spin} /> : undefined}
-                  onClick={start}
-                >
-                  {busy ? t('working') : t('signIn')}
-                </Button>
-              )}
-        {!running && !signedIn && ready && remote === 'ready'
-          ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void reload() }}>{t('retry')}</Button>
-          : null}
-      </div>
-    </div>
+      {status === null || !ready
+        ? null
+        : (
+            <div className={styles.actions}>
+              {signedIn
+                ? <Button variant="outline" size="sm" disabled={busy} onClick={signOut}>{t('signOut')}</Button>
+                : running
+                  ? <Button variant="outline" size="sm" disabled={busy} onClick={cancel}>{t('cancel')}</Button>
+                  : (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        disabled={busy || !canSignIn}
+                        icon={busy ? <IconLoadingOutlineRegular size={16} className={styles.spin} /> : undefined}
+                        onClick={start}
+                      >
+                        {busy ? t('working') : t(provider.signIn)}
+                      </Button>
+                    )}
+              {!running && !signedIn
+                ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => { void reload() }}>{t('retry')}</Button>
+                : null}
+            </div>
+          )}
+    </section>
   )
 }
 
@@ -384,11 +444,11 @@ function AttemptBody(props: {
         : notice?.url != null
           ? (
               <div className={styles.device}>
-                {/* The flow's own message here is written for the Codex CLI,
-                    which opens the browser itself ("A browser window should
-                    open"). The harness does not, so repeating that line at a
-                    user who is waiting for a window would be a lie — the card
-                    opens the tab and says what to do if it did not. */}
+                {/* The flow's own message here is written for the CLI it was
+                    written for, which opens the browser itself. The harness
+                    does not, so repeating that line at a user who is waiting
+                    for a window would be a lie — the card opens the tab and
+                    says what to do if it did not. */}
                 <div className={styles.hint}>{t('browserOpening')}</div>
                 <div className={styles.actions}>
                   <a className={styles.link} href={notice.url} target="_blank" rel="noreferrer">{t('openPage')}</a>
@@ -498,7 +558,7 @@ function messageOf(error: unknown): string {
 }
 
 /**
- * The host module's members this card renders.
+ * The host module's members this page renders.
  *
  * They arrive through the page's platform seed table rather than through a
  * package this bundle can check at build time, so a host that renamed or
@@ -510,7 +570,7 @@ function messageOf(error: unknown): string {
 export const REQUIRED_PRIMITIVES = [
   'Button',
   'Input',
-  'StateDot',
+  'Tag',
   'IconCopyOutlineRegular',
   'IconLinkOutlineRegular',
   'IconLoadingOutlineRegular',

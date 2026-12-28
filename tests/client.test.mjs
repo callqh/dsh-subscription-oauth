@@ -3,10 +3,10 @@
  *
  * The bundle is a closure-factory artifact, not an ES module, so the test has
  * to stand up the loader facade and call the factory itself. What is worth
- * testing here is the WIRING — which slot the card claims, under which key,
- * and what it does with a row that is not Codex — because every one of those
- * is invisible until a user opens the Models page and either sees the card or
- * does not.
+ * testing here is the WIRING — which slot the page claims, under which key,
+ * which Remote methods it declares, and what it does with a host lacking a
+ * primitive — because every one of those is invisible until a user opens the
+ * settings dialog and either sees the page or does not.
  *
  * Rendering is out of scope: the components need a React reconciler, and the
  * failure this suite guards against happens before the first render.
@@ -119,7 +119,7 @@ function makeContext() {
       record.injections.push({ services, callback })
     },
     get(service) {
-      return service === 'remote.codexAuth' ? record.api : undefined
+      return service === 'remote.subscriptionAuth' ? record.api : undefined
     },
     locale,
     slots,
@@ -135,9 +135,10 @@ test('the bundle registers under its own id and exports a plugin face', async ()
   assert.equal(typeof face.apply, 'function')
   assert.equal(face.name, 'codex-oauth')
   assert.deepEqual(face.inject, ['slots', 'locale', 'remote'])
+  assert.equal(required.includes('Tag'), true)
 })
 
-test('the mounted contribution declares the five host methods', async () => {
+test('the mounted contribution declares the five host methods with provider arguments', async () => {
   const { face } = await loadFace()
   const { ctx, record } = makeContext()
   face.apply(ctx)
@@ -145,23 +146,30 @@ test('the mounted contribution declares the five host methods', async () => {
   assert.deepEqual(record.mounted.descriptors.map((descriptor) => descriptor.method), [
     'status', 'signIn', 'answer', 'cancel', 'signOut',
   ])
-  // `answer` is the one method with an argument, and its wire field has to be
-  // the host method's own parameter name.
-  const answer = record.mounted.descriptors.find((descriptor) => descriptor.method === 'answer')
-  // The wire field has to be the host method's own parameter name. The rest of
-  // the codec — which the reflection registry also inspects — is the subject of
-  // tests/descriptors.test.mjs, which runs it against the real registry.
-  assert.deepEqual(answer.parameters.map((parameter) => [parameter.name, parameter.wire, parameter.source]), [['value', 'value', 'json']])
+  const parameters = Object.fromEntries(record.mounted.descriptors.map((descriptor) => [
+    descriptor.method,
+    descriptor.parameters.map((parameter) => [parameter.name, parameter.wire, parameter.source]),
+  ]))
+  // Every method carries the provider; `answer` carries the typed/chosen value
+  // after it, in the host method's own parameter order.
+  assert.deepEqual(parameters, {
+    status: [['provider', 'provider', 'json']],
+    signIn: [['provider', 'provider', 'json']],
+    answer: [['provider', 'provider', 'json'], ['value', 'value', 'json']],
+    cancel: [['provider', 'provider', 'json']],
+    signOut: [['provider', 'provider', 'json']],
+  })
   for (const descriptor of record.mounted.descriptors) {
+    assert.equal(descriptor.namespace, 'subscriptionAuth')
+    assert.equal(descriptor.service, 'subscriptionAuth')
     for (const parameter of descriptor.parameters) assert.equal(parameter.codec.mode, 'strict')
   }
 })
 
 /**
- * Drive `apply` through both injections the host would fire: the Remote
- * namespace appearing, then the Models page declaring the slot.
+ * Drive `apply` through the slot the shell declares.
  * @param face - the bundle's exported plugin face.
- * @returns the recording context and the registered card component.
+ * @returns the recording context and the registered page component.
  */
 async function wire(face) {
   const { ctx, record } = makeContext()
@@ -177,38 +185,38 @@ async function wire(face) {
   return { record, component: record.slots[0].component }
 }
 
-test('the card takes its own settings section', async () => {
+test('the page takes its own settings section', async () => {
   const { face } = await loadFace()
   const { record } = await wire(face)
   const registered = record.slots[0]
   // A list slot entry: addressed by id and ordered, with a label thunk so a
   // locale switch re-reads the sidebar text.
   assert.equal(registered.options.name, 'settings.section')
-  assert.equal(registered.options.id, 'codex-oauth')
+  assert.equal(registered.options.id, 'subscription-oauth')
   assert.equal(typeof registered.options.order, 'number')
   assert.equal(registered.options.locale, 'codex-oauth')
   assert.equal(typeof registered.options.label, 'function')
   assert.equal(typeof registered.options.inject, 'function')
 })
 
-test('the section component renders the card inside the error boundary', async () => {
+test('the section component renders the page inside the error boundary', async () => {
   const { face } = await loadFace()
   const { record, component } = await wire(face)
 
   const element = component({})
   assert.notEqual(element, undefined)
-  // The element is the boundary wrapping the card, so a render throw stays
-  // inside this row.
+  // The element is the boundary wrapping the page, so a render throw stays
+  // inside this section.
   assert.equal(element.props.labels.title, 'failed')
-  assert.equal(element.props.children[0].type.name, 'CodexSignIn')
-  // The namespace is handed over as a getter, so the card can be registered
+  assert.equal(element.props.children[0].type.name, 'SubscriptionAuth')
+  // The namespace is handed over as a getter, so the page can be registered
   // before the mount resolves and still notice it arriving.
   assert.equal(typeof element.props.children[0].props.getApi, 'function')
   assert.equal(element.props.children[0].props.getApi(), record.api)
 })
 
-test('a host missing a primitive disables the card instead of blanking the dialog', async () => {
-  const { face } = await loadFace({ omit: 'Button' })
+test('a host missing a primitive disables the page instead of blanking the dialog', async () => {
+  const { face } = await loadFace({ omit: 'Tag' })
 
   const { ctx, record } = makeContext()
   const warnings = []
@@ -220,8 +228,8 @@ test('a host missing a primitive disables the card instead of blanking the dialo
     console.warn = original
   }
   assert.deepEqual(record.slots, [])
-  assert.equal(warnings.some((line) => line.includes('Button')), true)
-  assert.deepEqual(face.missingPrimitives({}, ['Button']), ['Button'])
+  assert.equal(warnings.some((line) => line.includes('Tag')), true)
+  assert.deepEqual(face.missingPrimitives({}, ['Tag']), ['Tag'])
 })
 
 test('the committed bundle is the one the build produces', async () => {

@@ -3,8 +3,10 @@
  *
  * ## The seat
  *
- * The card is its own `settings.section`, so it appears in the settings sidebar
- * as **Codex sign-in**.
+ * The page is its own `settings.section`, so it appears in the settings sidebar
+ * as **Subscriptions**. Inside it, one card per supported provider (Codex and
+ * Claude) shares the same generic sign-in components while keeping independent
+ * state and error boundaries.
  *
  * It was first written into `settings.models.provider-card`, the keyed slot the
  * Models page renders inside each provider row. That seat is contextually right
@@ -29,7 +31,7 @@
  * ## Why registration does not wait for the Remote namespace
  *
  * The first version nested the slot registration inside
- * `ctx.inject(['remote.codexAuth'], …)`, so nothing was registered until
+ * `ctx.inject(['remote.subscriptionAuth'], …)`, so nothing was registered until
  * `$mount` had resolved and the namespace service existed. That is one async
  * step too many in front of the only thing the user can see: if the mount fails
  * — for any reason, including one this plugin has not anticipated — the plugin
@@ -37,7 +39,7 @@
  * from "not installed", and it is the worst available outcome.
  *
  * Registration now depends only on `slots` and `locale`, both declared in
- * `inject` above. The card resolves the namespace lazily through `ctx.get` and
+ * `inject` above. The page resolves the namespace lazily through `ctx.get` and
  * says what it is waiting for while it does, so every failure has a visible
  * shape. The breadcrumbs below exist for the same reason: they make the console
  * answer "did this bundle even run".
@@ -46,9 +48,9 @@
  */
 import { createElement } from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
-import { CONTRIBUTION, NAMESPACE, type CodexApi } from './api.ts'
-import { CodexSignIn, REQUIRED_PRIMITIVES } from './CodexSignIn.tsx'
+import { CONTRIBUTION, NAMESPACE, type SubscriptionAuthApi } from './api.ts'
 import { CardErrorBoundary } from './ErrorBoundary.tsx'
+import { SubscriptionAuth, REQUIRED_PRIMITIVES } from './SubscriptionAuth.tsx'
 import { NS, bindMessages, en, zh } from './locales.ts'
 import type { ClientContext } from './types.ts'
 
@@ -66,11 +68,11 @@ export const inject = ['slots', 'locale', 'remote']
 const SLOT = 'settings.section'
 
 /** This section's id, and the order it takes among the built-in sections. */
-const SECTION_ID = 'codex-oauth'
+const SECTION_ID = 'subscription-oauth'
 const SECTION_ORDER = 14
 
 /**
- * Register the card.
+ * Register the page.
  * @param ctx - the client context carrying the slots, locale and remote seams.
  */
 export function apply(ctx: ClientContext): void {
@@ -82,12 +84,12 @@ export function apply(ctx: ClientContext): void {
     // which names are absent: "the card did not appear" is not a diagnosis.
     console.warn(
       `${TAG} this host's ui-primitives module is missing ${missing.join(', ')}; `
-      + 'the Codex sign-in card is disabled rather than allowed to blank the settings dialog',
+      + 'the subscription sign-in page is disabled rather than allowed to blank the settings dialog',
     )
     return
   }
 
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'codex-oauth: dictionaries')
+  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'subscription-auth: dictionaries')
   // The service's own lookup takes any string; the narrowed one is for the
   // components, so a mistyped message key is a build error.
   const lookup = ctx.locale.bind(NS)
@@ -107,9 +109,9 @@ export function apply(ctx: ClientContext): void {
       unloaded = true
       await dispose?.()
     }
-  }, 'codex-oauth: Remote contribution')
+  }, 'subscription-auth: Remote contribution')
 
-  // Registered unconditionally, and as early as the slot exists. The card is
+  // Registered unconditionally, and as early as the slot exists. The page is
   // the only thing the user can act on; it must not be held behind the mount.
   ctx.slots.inject(SLOT, () => {
     console.info(`${TAG} slot ${JSON.stringify(SLOT)} is declared; adding the ${SECTION_ID} section`)
@@ -124,8 +126,11 @@ export function apply(ctx: ClientContext): void {
       CardErrorBoundary,
       { labels: { title: t('failed'), retry: t('retry') } },
       // Passed as a getter, not a value: the namespace may arrive after the
-      // card mounts, and the card has to be able to notice that.
-      createElement(CodexSignIn, { getApi: () => ctx.get(`remote.${NAMESPACE}`) as CodexApi | undefined, t }),
+      // page mounts, and the page has to be able to notice that.
+      createElement(SubscriptionAuth, {
+        getApi: () => ctx.get(`remote.${NAMESPACE}`) as SubscriptionAuthApi | undefined,
+        t,
+      }),
     ))
   })
 }
