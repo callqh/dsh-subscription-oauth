@@ -21,6 +21,8 @@ export { SubscriptionAuthService, SubscriptionAuthService as default } from './s
 export type {
   AttemptPhase,
   AttemptView,
+  CodexQuota,
+  QuotaWindow,
   NoticeView,
   PromptOptionView,
   PromptView,

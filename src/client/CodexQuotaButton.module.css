@@ -1,0 +1,60 @@
+.trigger, .refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.trigger:hover, .trigger[aria-expanded=true], .refresh:hover {
+  background: var(--dsw-alias-bg-layer-2);
+}
+.refresh:hover { color: var(--dsw-alias-label-primary); }
+.trigger:focus-visible, .refresh:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); }
+.refresh { color: var(--dsw-alias-brand-primary); }
+.refresh[aria-disabled=true] { cursor: progress; color: var(--dsw-alias-label-secondary); }
+.trigger, .window { --quota-color: var(--dsw-alias-label-primary); }
+.trigger[data-tone=high], .window[data-tone=high] { --quota-color: var(--dsw-alias-state-success-primary); }
+.trigger[data-tone=medium], .window[data-tone=medium] { --quota-color: var(--dsw-alias-state-warn-primary); }
+.trigger[data-tone=low], .window[data-tone=low] { --quota-color: var(--dsw-alias-state-error-primary); }
+.window strong { color: var(--quota-color); }
+/* The composer can override button/icon colors, especially while the popover is open. */
+.trigger[data-tone] > svg > circle { stroke: var(--quota-color) !important; }
+.trigger[data-tone] > span {
+  color: var(--quota-color) !important;
+  -webkit-text-fill-color: var(--quota-color) !important;
+}
+.panel {
+  position: fixed;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: min(264px, 100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  box-shadow: 0 6px 20px var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-overlay);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  outline: none;
+}
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.window { display: grid; gap: 5px; }
+.track { background: var(--dsw-alias-border-l1); border-radius: 5px; overflow: hidden; }
+.track > div { height: 5px; background: var(--quota-color); }
+.note { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.note progress { width: 100%; accent-color: var(--dsw-alias-brand-primary); }

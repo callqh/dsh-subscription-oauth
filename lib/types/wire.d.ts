@@ -19,6 +19,20 @@
 export type ProviderId = 'codex' | 'claude';
 /** How one attempt stands. `authorized`/`cancelled` are outcomes; `failed` is not. */
 export type AttemptPhase = 'idle' | 'running' | 'authorized' | 'cancelled' | 'failed';
+/** Only numeric quota facts cross the wire. Times are epoch milliseconds. */
+export interface QuotaWindow {
+    readonly kind: 'primary' | 'secondary';
+    readonly remaining: number;
+    readonly durationSeconds: number | null;
+    readonly resetsAt: number | null;
+}
+export type CodexQuota = {
+    readonly state: 'ready';
+    readonly windows: readonly QuotaWindow[];
+    readonly checkedAt: number;
+} | {
+    readonly state: 'signedOut' | 'expired' | 'limited' | 'unavailable';
+};
 /** A page (and optional code) the flow wants the human to act on. Never a secret. */
 export interface NoticeView {
     readonly message: string;

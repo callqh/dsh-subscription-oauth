@@ -93,5 +93,5 @@ failure. The verification run above was after doing so.
 - No real profile under `~/.dsh/profiles` was changed.
 - Staging used a temporary `DSH_HOME`; attempts were cancelled; no credential
   was written during the staged probes.
-- The plugin does not implement OAuth, store tokens, refresh tokens, or make
-  network calls itself; all of that remains pi-ai and Harness.
+- The plugin does not implement OAuth, store tokens, refresh tokens, or issue
+  model requests. Codex usage queries are described in SECURITY.md.

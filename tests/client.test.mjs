@@ -144,7 +144,7 @@ test('the mounted contribution declares the five host methods with provider argu
   face.apply(ctx)
   assert.equal(record.mounted.package, 'dsh-subscription-oauth')
   assert.deepEqual(record.mounted.descriptors.map((descriptor) => descriptor.method), [
-    'status', 'signIn', 'answer', 'cancel', 'signOut',
+    'quota', 'status', 'signIn', 'answer', 'cancel', 'signOut',
   ])
   const parameters = Object.fromEntries(record.mounted.descriptors.map((descriptor) => [
     descriptor.method,
@@ -153,6 +153,7 @@ test('the mounted contribution declares the five host methods with provider argu
   // Every method carries the provider; `answer` carries the typed/chosen value
   // after it, in the host method's own parameter order.
   assert.deepEqual(parameters, {
+    quota: [],
     status: [['provider', 'provider', 'json']],
     signIn: [['provider', 'provider', 'json']],
     answer: [['provider', 'provider', 'json'], ['value', 'value', 'json']],

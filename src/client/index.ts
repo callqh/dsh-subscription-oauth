@@ -48,7 +48,9 @@
  */
 import { createElement } from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
-import { CONTRIBUTION, NAMESPACE, type SubscriptionAuthApi } from './api.ts'
+import { CONTRIBUTION, NAMESPACE, unwrap, type SubscriptionAuthApi } from './api.ts'
+import { CodexQuotaButton, type ComposerProps } from './CodexQuotaButton.tsx'
+import { createQuotaStore } from './quotaStore.ts'
 import { CardErrorBoundary } from './ErrorBoundary.tsx'
 import { SubscriptionAuth, REQUIRED_PRIMITIVES } from './SubscriptionAuth.tsx'
 import { NS, bindMessages, en, zh } from './locales.ts'
@@ -65,6 +67,7 @@ const TAG = '[dsh-subscription-oauth]'
 export const inject = ['slots', 'locale', 'remote']
 
 /** The slot: one page in the settings sidebar. */
+const TOOLBAR = 'conversation.input.right'
 const SLOT = 'settings.section'
 
 /** This section's id, and the order it takes among the built-in sections. */
@@ -94,6 +97,11 @@ export function apply(ctx: ClientContext): void {
   // components, so a mistyped message key is a build error.
   const lookup = ctx.locale.bind(NS)
   const t = bindMessages(lookup)
+  const getApi = () => ctx.get(`remote.${NAMESPACE}`) as SubscriptionAuthApi | undefined
+  const store = createQuotaStore(async () => {
+    const api = getApi()
+    return api ? unwrap(await api.quota()) : { state: 'unavailable' }
+  })
 
   ctx.effect(() => {
     let dispose: (() => Promise<void>) | undefined
@@ -128,10 +136,17 @@ export function apply(ctx: ClientContext): void {
       // Passed as a getter, not a value: the namespace may arrive after the
       // page mounts, and the page has to be able to notice that.
       createElement(SubscriptionAuth, {
-        getApi: () => ctx.get(`remote.${NAMESPACE}`) as SubscriptionAuthApi | undefined,
+        getApi, store,
         t,
       }),
     ))
+  })
+  // The optional toolbar, unlike sign-in, can wait for the Remote service.
+  // Never replace the native model picker or inspect its rendered label.
+  ctx.inject([`remote.${NAMESPACE}`], (scoped) => {
+    scoped.slots.inject(TOOLBAR, () => scoped.slots.register({
+      name: TOOLBAR, id: 'codex-quota', order: 90, locale: NS, label: () => t('quota'),
+    }, (props: ComposerProps) => createElement(CodexQuotaButton, { ...props, store, t })))
   })
 }
 

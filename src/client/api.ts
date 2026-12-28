@@ -24,7 +24,7 @@
  *
  * @module dsh-subscription-oauth/client/api
  */
-import type { AttemptView, ProviderStatus } from '../wire.ts'
+import type { AttemptView, CodexQuota, ProviderStatus } from '../wire.ts'
 
 /** The Remote namespace, which is the host Service key. */
 export const NAMESPACE = 'subscriptionAuth'
@@ -155,10 +155,11 @@ function unary(method: string, parameters: readonly string[] = []): MethodDescri
   }
 }
 
-/** The five methods the host Service exports, in declaration order. */
+/** The methods the host Service exports, in declaration order. */
 export const CONTRIBUTION: RemoteContribution = Object.freeze({
   package: PACKAGE,
   descriptors: [
+    unary('quota'),
     unary('status', ['provider']),
     unary('signIn', ['provider']),
     // `provider` then `value` are the host parameter names, in signature order.
@@ -170,6 +171,7 @@ export const CONTRIBUTION: RemoteContribution = Object.freeze({
 
 /** The Remote namespace surface once mounted. */
 export interface SubscriptionAuthApi {
+  quota(): Promise<RemoteResponse<CodexQuota>>
   status(provider: string): Promise<RemoteResponse<ProviderStatus>>
   signIn(provider: string): Promise<RemoteResponse<AttemptView>>
   answer(provider: string, value: string): Promise<RemoteResponse<AttemptView>>

@@ -129,12 +129,12 @@ async function loadFace() {
  * @param api - what the page's Remote calls should answer, or undefined.
  * @returns the section element.
  */
-async function mountSection(api) {
+async function mountSection(api, toolbar = false) {
   const face = await loadFace()
   const slots = []
   const ctx = {
     effect(callback) { callback() },
-    inject() {},
+    inject(services, callback) { if (toolbar && services.includes('remote.subscriptionAuth')) callback(ctx) },
     get(service) { return service === 'remote.subscriptionAuth' ? api : undefined },
     locale: { register: () => () => {}, bind: () => (key) => key },
     slots: {
@@ -144,6 +144,7 @@ async function mountSection(api) {
     remote: { $mount: () => Promise.resolve(async () => {}) },
   }
   face.apply(ctx)
+  if (toolbar) return slots.find(({ options }) => options.name === 'conversation.input.right').component
   assert.equal(slots.length, 1, 'the page was not registered into the settings.section slot')
   return slots[0].component({})
 }
@@ -572,4 +573,33 @@ test('one provider can be signing in while the other stays idle', async () => {
   assert.match(claude, /signedOut/)
   assert.match(claude, /claudeSignIn/)
   assert.doesNotMatch(claude, /ABCD-EFGH/)
+})
+
+test('Codex quota stays off Claude cards and composers and prioritizes five hours', async () => {
+  const { api } = makeApi({ claude: status({ signedIn: true }) })
+  let reads = 0
+  api.quota = async () => {
+    reads++
+    return { ok: true, value: { state: 'ready', checkedAt: Date.now(), windows: [
+      { kind: 'primary', durationSeconds: 604800, remaining: 12, resetsAt: null },
+      { kind: 'secondary', durationSeconds: 18000, remaining: 78, resetsAt: null },
+    ] } }
+  }
+  const page = await render(await mountSection(api))
+  assert.doesNotMatch(page.cardText('claude'), /quota/)
+  const toolbar = await mountSection(api, true)
+  const composer = (provider) => toolbar({
+    sessionId: 'test',
+    useProjection: (_, select) => select({ next: { provider } }),
+    useDocumentPortal: () => React.Fragment,
+  })
+  assert.equal((await render(composer('anthropic'))).text(), '')
+  assert.equal(reads, 0)
+  const indicator = await render(composer('openai-codex'))
+  assert.equal(indicator.text(), '78%')
+  assert.equal(reads, 1)
+  const signedIn = makeApi({ codex: status({ signedIn: true }) })
+  const settings = await render(await mountSection({ ...signedIn.api, quota: api.quota }))
+  assert.match(settings.cardText('codex'), /12%.*78%/)
+  assert.doesNotMatch(settings.cardText('claude'), /78%/)
 })

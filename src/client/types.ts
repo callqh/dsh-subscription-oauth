@@ -40,7 +40,7 @@ export interface SlotRegistration {
   /** The namespace this entry's label and copy come from. */
   readonly locale: string
   /** Props handed to the component. */
-  readonly inject: () => { readonly t: Translate }
+  readonly inject?: () => { readonly t: Translate }
 }
 
 /**
@@ -52,7 +52,7 @@ export interface SlotRegistration {
  */
 export interface SlotsService {
   inject(slot: string, register: () => unknown): void
-  register(options: SlotRegistration, component: (props: Record<string, unknown>) => unknown): unknown
+  register<Props>(options: SlotRegistration, component: (props: Props) => unknown): unknown
 }
 
 /**

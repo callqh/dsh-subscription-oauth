@@ -73,10 +73,11 @@ window.__ModuleLoader__.load({
 				result: SRC_JSON_RESULT
 			};
 		}
-		/** The five methods the host Service exports, in declaration order. */
+		/** The methods the host Service exports, in declaration order. */
 		const CONTRIBUTION = Object.freeze({
 			package: PACKAGE,
 			descriptors: [
+				unary("quota"),
 				unary("status", ["provider"]),
 				unary("signIn", ["provider"]),
 				unary("answer", ["provider", "value"]),
@@ -96,47 +97,371 @@ window.__ModuleLoader__.load({
 			throw new Error(typeof message === "string" && message.length > 0 ? message : "与 Harness 主进程通信失败");
 		}
 		//#endregion
+		//#region src/client/quotaStore.ts
+		const REFRESH_MS = 3e5;
+		const COLOR_KEY = "dsh-codex-oauth.quotaColors";
+		const errors = {
+			signedOut: "quotaSignedOut",
+			expired: "quotaExpired",
+			limited: "quotaLimited",
+			unavailable: "quotaUnavailable"
+		};
+		function readColors() {
+			try {
+				return window.localStorage.getItem(COLOR_KEY) === "1";
+			} catch {
+				return false;
+			}
+		}
+		/** One request and one refresh timer for the settings page and all visible rings. */
+		function createQuotaStore(read) {
+			const listeners = /* @__PURE__ */ new Set();
+			let snapshot = { busy: false };
+			let colors = readColors();
+			let unsaved = false;
+			let view = {
+				...snapshot,
+				colors,
+				unsaved
+			};
+			let timer;
+			function publish(next) {
+				snapshot = next;
+				view = {
+					...snapshot,
+					colors,
+					unsaved
+				};
+				listeners.forEach((notify) => notify());
+			}
+			function setColors(enabled) {
+				colors = enabled;
+				unsaved = false;
+				try {
+					window.localStorage.setItem(COLOR_KEY, enabled ? "1" : "0");
+				} catch {
+					unsaved = true;
+				}
+				publish(snapshot);
+			}
+			async function refresh() {
+				if (snapshot.busy || !listeners.size) return;
+				clearTimeout(timer);
+				const pending = {
+					quota: snapshot.quota,
+					busy: true
+				};
+				publish(pending);
+				const quota = await read().catch(() => ({ state: "unavailable" }));
+				if (snapshot !== pending) return;
+				const now = Date.now();
+				let delay = REFRESH_MS;
+				if (quota.state === "ready") {
+					for (const { resetsAt } of quota.windows) if (resetsAt && resetsAt > now) delay = Math.min(delay, resetsAt - now + 500);
+				}
+				timer = setTimeout(refresh, delay);
+				publish({
+					quota,
+					busy: false
+				});
+			}
+			function subscribe(notify) {
+				listeners.add(notify);
+				if (listeners.size === 1) refresh();
+				return () => {
+					listeners.delete(notify);
+					if (!listeners.size) {
+						clearTimeout(timer);
+						publish({ busy: false });
+					}
+				};
+			}
+			function authChanged(signedIn) {
+				clearTimeout(timer);
+				if (!signedIn) {
+					publish({
+						quota: { state: "signedOut" },
+						busy: false
+					});
+					return;
+				}
+				publish({ busy: false });
+				refresh();
+			}
+			return {
+				subscribe,
+				getSnapshot: () => view,
+				refresh,
+				authChanged,
+				setColors
+			};
+		}
+		function useQuota(store) {
+			const { quota, busy, colors, unsaved } = (0, react.useSyncExternalStore)(store.subscribe, store.getSnapshot);
+			return {
+				ready: quota?.state === "ready" ? quota : null,
+				error: quota && quota.state !== "ready" ? errors[quota.state] : null,
+				busy: busy || !quota,
+				colors,
+				unsaved,
+				setColors: store.setColors,
+				refresh: store.refresh
+			};
+		}
+		//#endregion
+		//#region \0subscription-css:src/client/CodexQuotaButton.module.css.mjs
+		const css$1 = ".QuZLvW_trigger,.QuZLvW_refresh{height:28px;color:var(--dsw-alias-label-secondary);font:inherit;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;background:0 0;border:0;border-radius:8px;align-items:center;gap:5px;padding:0 6px;font-size:12px;display:inline-flex}.QuZLvW_trigger:hover,.QuZLvW_trigger[aria-expanded=true],.QuZLvW_refresh:hover{background:var(--dsw-alias-bg-layer-2)}.QuZLvW_refresh:hover{color:var(--dsw-alias-label-primary)}.QuZLvW_trigger:focus-visible{outline:2px solid var(--dsw-alias-brand-primary)}.QuZLvW_refresh:focus-visible{outline:2px solid var(--dsw-alias-brand-primary)}.QuZLvW_refresh{color:var(--dsw-alias-brand-primary)}.QuZLvW_refresh[aria-disabled=true]{cursor:progress;color:var(--dsw-alias-label-secondary)}.QuZLvW_trigger,.QuZLvW_window{--quota-color:var(--dsw-alias-label-primary)}.QuZLvW_trigger[data-tone=high],.QuZLvW_window[data-tone=high]{--quota-color:var(--dsw-alias-state-success-primary)}.QuZLvW_trigger[data-tone=medium],.QuZLvW_window[data-tone=medium]{--quota-color:var(--dsw-alias-state-warn-primary)}.QuZLvW_trigger[data-tone=low],.QuZLvW_window[data-tone=low]{--quota-color:var(--dsw-alias-state-error-primary)}.QuZLvW_window strong{color:var(--quota-color)}.QuZLvW_trigger[data-tone]>svg>circle{stroke:var(--quota-color)!important}.QuZLvW_trigger[data-tone]>span{color:var(--quota-color)!important;-webkit-text-fill-color:var(--quota-color)!important}.QuZLvW_panel{z-index:1000;box-sizing:border-box;border:1px solid var(--dsw-alias-border-l1);width:min(264px,100vw - 16px);max-height:calc(100vh - 16px);box-shadow:0 6px 20px var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-overlay);color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;border-radius:14px;outline:none;gap:12px;padding:12px 16px 14px;font-size:13px;line-height:1.5;display:grid;position:fixed;overflow:auto}.QuZLvW_row{justify-content:space-between;align-items:center;gap:8px;display:flex}.QuZLvW_window{gap:5px;display:grid}.QuZLvW_track{background:var(--dsw-alias-border-l1);border-radius:5px;overflow:hidden}.QuZLvW_track>div{background:var(--quota-color);height:5px}.QuZLvW_note{color:var(--dsw-alias-label-secondary);font-size:12px}.QuZLvW_note progress{width:100%;accent-color:var(--dsw-alias-brand-primary)}";
+		const tagId$1 = "dsh-subscription-oauth/CodexQuotaButton.module.css";
+		if (typeof document !== "undefined") {
+			const existing = document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId$1) + "]");
+			const tag = existing ?? document.createElement("style");
+			if (tag.textContent !== css$1) tag.textContent = css$1;
+			if (!existing) {
+				tag.dataset.plugin = "dsh-subscription-oauth";
+				tag.dataset.pluginCss = tagId$1;
+				document.head.appendChild(tag);
+			}
+		}
+		var CodexQuotaButton_module_css_default = {
+			"note": "QuZLvW_note",
+			"panel": "QuZLvW_panel",
+			"refresh": "QuZLvW_refresh",
+			"row": "QuZLvW_row",
+			"track": "QuZLvW_track",
+			"trigger": "QuZLvW_trigger",
+			"window": "QuZLvW_window"
+		};
+		//#endregion
+		//#region src/client/CodexQuotaButton.tsx
+		/** `next` accounts for a change that has not yet produced a model request. */
+		function CodexQuotaButton({ sessionId, useProjection, useDocumentPortal, ...props }) {
+			const codex = useProjection?.("modelSelection", (value) => value?.next?.provider === "openai-codex");
+			const DocumentPortal = useDocumentPortal?.();
+			return codex && DocumentPortal ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Quota, {
+				...props,
+				Portal: DocumentPortal
+			}, sessionId) : null;
+		}
+		function windowLabel(window, t) {
+			const seconds = window.durationSeconds;
+			if (!seconds) return t(window.kind);
+			for (const [size, unit] of [
+				[86400, "day"],
+				[3600, "hour"],
+				[60, "minute"]
+			]) if (seconds % size === 0) return `${seconds / size}${t(unit)}`;
+			return `${seconds}${t("second")}`;
+		}
+		function countdown(at, now, t) {
+			if (at === null) return t("noReset");
+			const seconds = Math.ceil((at - now) / 1e3);
+			if (seconds <= 0) return t("resetDue");
+			const days = Math.floor(seconds / 86400);
+			const clock = [
+				Math.floor(seconds / 3600) % 24,
+				Math.floor(seconds / 60) % 60,
+				seconds % 60
+			].map((part) => String(part).padStart(2, "0")).join(":");
+			return `${t("resetsIn")} ${days ? `${days}${t("day")} ` : ""}${clock}`;
+		}
+		function quotaTone(remaining, colors) {
+			if (!colors || remaining === null) return "neutral";
+			return remaining <= 20 ? "low" : remaining <= 50 ? "medium" : "high";
+		}
+		function QuotaWindows({ windows, t, colors }) {
+			const [now, setNow] = (0, react.useState)(Date.now);
+			(0, react.useEffect)(() => {
+				const timer = setInterval(() => setNow(Date.now()), 1e3);
+				return () => clearInterval(timer);
+			}, []);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(react_jsx_runtime.Fragment, { children: windows.map((w) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: CodexQuotaButton_module_css_default.window,
+				"data-tone": quotaTone(w.remaining, colors),
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						className: CodexQuotaButton_module_css_default.row,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: windowLabel(w, t) }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+							t("remaining"),
+							" ",
+							w.remaining,
+							"%"
+						] })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: CodexQuotaButton_module_css_default.track,
+						"aria-hidden": "true",
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { style: { width: `${w.remaining}%` } })
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						className: CodexQuotaButton_module_css_default.note,
+						children: countdown(w.resetsAt, now, t)
+					})
+				]
+			}, w.kind)) });
+		}
+		function Quota(props) {
+			const { t, Portal } = props;
+			const { ready, error, busy, refresh, colors } = useQuota(props.store);
+			const [open, setOpen] = (0, react.useState)(false);
+			const trigger = (0, react.useRef)(null);
+			const [card, setCard] = (0, react.useState)(null);
+			const displayed = ready?.windows.find((w) => w.durationSeconds === 18e3) ?? ready?.windows.reduce((a, b) => a.remaining <= b.remaining ? a : b);
+			const left = displayed?.remaining ?? null;
+			const label = left !== null ? `${left}%` : busy ? "…" : "—";
+			const status = busy ? t("refreshing") : error ? t(error) : "";
+			const detail = displayed ? `${windowLabel(displayed, t)} ${label}` : status;
+			const title = `${t("quota")} · ${detail}`;
+			(0, react.useLayoutEffect)(() => {
+				const button = trigger.current;
+				if (!open || !button || !card) return;
+				const doc = button.ownerDocument;
+				const win = doc.defaultView;
+				const position = () => {
+					const rect = button.getBoundingClientRect();
+					const x = rect.left + (rect.width - card.offsetWidth) / 2;
+					const y = rect.top - card.offsetHeight - 8;
+					card.style.left = `${Math.max(8, Math.min(x, win.innerWidth - card.offsetWidth - 8))}px`;
+					card.style.top = `${Math.max(8, y >= 8 ? y : Math.min(rect.bottom + 8, win.innerHeight - card.offsetHeight - 8))}px`;
+				};
+				const dismiss = (event) => {
+					if (!event.composedPath().includes(button) && !event.composedPath().includes(card)) setOpen(false);
+				};
+				position();
+				card.focus({ preventScroll: true });
+				const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(position);
+				observer?.observe(card);
+				win.addEventListener("resize", position);
+				doc.addEventListener("scroll", position, true);
+				doc.addEventListener("pointerdown", dismiss, true);
+				doc.addEventListener("focusin", dismiss, true);
+				return () => {
+					observer?.disconnect();
+					win.removeEventListener("resize", position);
+					doc.removeEventListener("scroll", position, true);
+					doc.removeEventListener("pointerdown", dismiss, true);
+					doc.removeEventListener("focusin", dismiss, true);
+				};
+			}, [open, card]);
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+				type: "button",
+				ref: trigger,
+				className: CodexQuotaButton_module_css_default.trigger,
+				"data-tone": quotaTone(left, colors),
+				title,
+				"aria-label": title,
+				"aria-expanded": open,
+				"aria-haspopup": "dialog",
+				onClick: () => setOpen(!open),
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
+					width: "15",
+					height: "15",
+					viewBox: "0 0 16 16",
+					fill: "none",
+					strokeWidth: "2",
+					"aria-hidden": "true",
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "8",
+						cy: "8",
+						r: "6",
+						opacity: ".22"
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("circle", {
+						cx: "8",
+						cy: "8",
+						r: "6",
+						pathLength: "100",
+						strokeDasharray: `${left ?? 0} 100`,
+						transform: "rotate(-90 8 8)"
+					})]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: label })]
+			}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Portal, {
+				onKeyDownCapture: (event) => {
+					if (event.key !== "Escape") return;
+					event.preventDefault();
+					event.stopPropagation();
+					setOpen(false);
+					trigger.current?.focus();
+				},
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					ref: setCard,
+					className: CodexQuotaButton_module_css_default.panel,
+					role: "dialog",
+					"aria-label": t("quota"),
+					tabIndex: -1,
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: CodexQuotaButton_module_css_default.row,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("quota") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+								className: CodexQuotaButton_module_css_default.refresh,
+								type: "button",
+								"aria-disabled": busy,
+								onClick: busy ? void 0 : refresh,
+								children: t(busy ? "refreshing" : "refresh")
+							})]
+						}),
+						ready && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(QuotaWindows, {
+							windows: ready.windows,
+							t,
+							colors
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: CodexQuotaButton_module_css_default.note,
+							role: "status",
+							children: busy ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("progress", { "aria-label": t("refreshing") }) : ready ? `${t("refreshed")} ${new Date(ready.checkedAt).toLocaleTimeString()}` : status
+						})
+					]
+				})
+			})] });
+		}
+		//#endregion
 		//#region \0subscription-css:src/client/SubscriptionAuth.module.css.mjs
-		const css = "._4vOOKW_page{flex-direction:column;gap:16px;max-width:760px;padding-bottom:24px;display:flex}._4vOOKW_pageHead{flex-direction:column;gap:4px;display:flex}._4vOOKW_pageTitle{color:var(--dsw-alias-label-primary);margin:0;font-size:16px;font-weight:600;line-height:24px}._4vOOKW_pageIntro{color:var(--dsw-alias-label-tertiary);margin:0;font-size:13px;line-height:20px}._4vOOKW_pageHint{color:var(--dsw-alias-label-tertiary);font-size:13px;line-height:20px}._4vOOKW_pageError{color:var(--dsw-alias-state-error-primary);font-size:13px;line-height:20px}._4vOOKW_cards{flex-direction:column;gap:12px;display:flex}._4vOOKW_root{background:var(--dsw-alias-bg-layer-1,transparent);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,12px);flex-direction:column;gap:12px;padding:16px;display:flex}._4vOOKW_head{align-items:flex-start;gap:12px;min-height:24px;display:flex}._4vOOKW_titles{flex-direction:column;flex:1;gap:2px;min-width:0;display:flex}._4vOOKW_title{color:var(--dsw-alias-label-primary);margin:0;font-size:14px;font-weight:600;line-height:22px}._4vOOKW_subtitle{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_body{flex-direction:column;gap:8px;display:flex}._4vOOKW_facts{grid-template-columns:56px minmax(0,1fr);align-items:baseline;gap:6px 12px;font-size:13px;line-height:22px;display:grid}._4vOOKW_label{color:var(--dsw-alias-label-tertiary)}._4vOOKW_value{color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;min-width:0}._4vOOKW_hint{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}._4vOOKW_notice{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}._4vOOKW_done{color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-secondary));font-size:12px;line-height:18px}._4vOOKW_warning{background:var(--dsw-alias-state-warn-tertiary,transparent);border:1px solid var(--dsw-alias-state-warn-primary,var(--dsw-alias-border-l2));border-radius:var(--dsw-radius-md,8px);color:var(--dsw-alias-label-primary);flex-direction:column;gap:2px;padding:8px 10px;font-size:12px;line-height:18px;display:flex}._4vOOKW_warning strong{color:var(--dsw-alias-state-warn-label,var(--dsw-alias-label-primary));font-weight:600}._4vOOKW_actions{flex-wrap:wrap;align-items:center;gap:8px;display:flex}._4vOOKW_device{flex-direction:column;gap:6px;display:flex}._4vOOKW_code{background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));border:1px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);color:var(--dsw-alias-label-primary);letter-spacing:3px;align-self:flex-start;padding:6px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;font-weight:600}._4vOOKW_link{color:var(--dsw-alias-brand-primary);overflow-wrap:anywhere;font-size:12px;text-decoration:none}._4vOOKW_link:hover{text-decoration:underline}._4vOOKW_choices{flex-direction:column;gap:6px;display:flex}._4vOOKW_choice{text-align:left;flex-direction:column;align-items:flex-start;gap:1px;display:flex}._4vOOKW_choiceHint{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_answerRow{flex-wrap:wrap;align-items:center;gap:8px;display:flex}._4vOOKW_answerRow>:first-child{flex:1;min-width:180px}._4vOOKW_spin{flex:none;animation:1s linear infinite _4vOOKW_spin}@keyframes _4vOOKW_spin{to{transform:rotate(360deg)}}";
+		const css = "._4vOOKW_page{flex-direction:column;gap:16px;max-width:760px;padding-bottom:24px;display:flex}._4vOOKW_pageHead{flex-direction:column;gap:4px;display:flex}._4vOOKW_pageTitle{color:var(--dsw-alias-label-primary);margin:0;font-size:16px;font-weight:600;line-height:24px}._4vOOKW_pageIntro{color:var(--dsw-alias-label-tertiary);margin:0;font-size:13px;line-height:20px}._4vOOKW_pageHint{color:var(--dsw-alias-label-tertiary);font-size:13px;line-height:20px}._4vOOKW_pageError{color:var(--dsw-alias-state-error-primary);font-size:13px;line-height:20px}._4vOOKW_cards{flex-direction:column;gap:12px;display:flex}._4vOOKW_root{background:var(--dsw-alias-bg-layer-1,transparent);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,12px);flex-direction:column;gap:12px;padding:16px;display:flex}._4vOOKW_head{align-items:flex-start;gap:12px;min-height:24px;display:flex}._4vOOKW_titles{flex-direction:column;flex:1;gap:2px;min-width:0;display:flex}._4vOOKW_title{color:var(--dsw-alias-label-primary);margin:0;font-size:14px;font-weight:600;line-height:22px}._4vOOKW_subtitle{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_body{flex-direction:column;gap:8px;display:flex}._4vOOKW_facts{grid-template-columns:56px minmax(0,1fr);align-items:baseline;gap:6px 12px;font-size:13px;line-height:22px;display:grid}._4vOOKW_label{color:var(--dsw-alias-label-tertiary)}._4vOOKW_value{color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;min-width:0}._4vOOKW_hint{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}._4vOOKW_notice{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}._4vOOKW_done{color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-secondary));font-size:12px;line-height:18px}._4vOOKW_warning{background:var(--dsw-alias-state-warn-tertiary,transparent);border:1px solid var(--dsw-alias-state-warn-primary,var(--dsw-alias-border-l2));border-radius:var(--dsw-radius-md,8px);color:var(--dsw-alias-label-primary);flex-direction:column;gap:2px;padding:8px 10px;font-size:12px;line-height:18px;display:flex}._4vOOKW_warning strong{color:var(--dsw-alias-state-warn-label,var(--dsw-alias-label-primary));font-weight:600}._4vOOKW_actions{flex-wrap:wrap;align-items:center;gap:8px;display:flex}._4vOOKW_signedIn{gap:16px;width:min(100%,640px);min-width:0;display:grid}._4vOOKW_quota{border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-md,8px);background:var(--dsw-alias-bg-layer-1);min-width:0;color:var(--dsw-alias-label-primary);font-variant-numeric:tabular-nums;gap:12px;padding:14px 16px;font-size:13px;line-height:1.5;display:grid}._4vOOKW_quotaHead{flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;display:flex}._4vOOKW_quota progress{width:100%;height:5px;accent-color:var(--dsw-alias-brand-primary)}._4vOOKW_windows{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px 24px;display:grid}._4vOOKW_colorSetting{border-top:1px solid var(--dsw-alias-border-l1);cursor:pointer;justify-content:space-between;align-items:center;gap:12px;padding-top:12px;display:flex}._4vOOKW_colorSetting>span{gap:2px;display:grid}._4vOOKW_colorSetting input{-webkit-appearance:none;appearance:none;box-sizing:border-box;background:var(--dsw-alias-state-idle-primary);cursor:pointer;border:0;border-radius:12px;flex:none;width:34px;height:20px;margin:0;padding:3px}._4vOOKW_colorSetting input:before{content:\"\";background:var(--dsw-alias-bg-layer-1);border-radius:50%;width:14px;height:14px;display:block}._4vOOKW_colorSetting input:checked{background:var(--dsw-alias-brand-primary)}._4vOOKW_colorSetting input:checked:before{transform:translate(14px)}._4vOOKW_colorSetting input:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:3px}@media (forced-colors:active){._4vOOKW_colorSetting input{-webkit-appearance:auto;appearance:auto}._4vOOKW_colorSetting input:before{display:none}}._4vOOKW_device{flex-direction:column;gap:6px;display:flex}._4vOOKW_code{background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));border:1px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);color:var(--dsw-alias-label-primary);letter-spacing:3px;align-self:flex-start;padding:6px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;font-weight:600}._4vOOKW_link{color:var(--dsw-alias-brand-primary);overflow-wrap:anywhere;font-size:12px;text-decoration:none}._4vOOKW_link:hover{text-decoration:underline}._4vOOKW_choices{flex-direction:column;gap:6px;display:flex}._4vOOKW_choice{text-align:left;flex-direction:column;align-items:flex-start;gap:1px;display:flex}._4vOOKW_choiceHint{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_answerRow{flex-wrap:wrap;align-items:center;gap:8px;display:flex}._4vOOKW_answerRow>:first-child{flex:1;min-width:180px}._4vOOKW_spin{flex:none;animation:1s linear infinite _4vOOKW_spin}@keyframes _4vOOKW_spin{to{transform:rotate(360deg)}}";
 		const tagId = "dsh-subscription-oauth/SubscriptionAuth.module.css";
-		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
-			const tag = document.createElement("style");
-			tag.dataset.plugin = "dsh-subscription-oauth";
-			tag.dataset.pluginCss = tagId;
-			tag.textContent = css;
-			document.head.appendChild(tag);
+		if (typeof document !== "undefined") {
+			const existing = document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]");
+			const tag = existing ?? document.createElement("style");
+			if (tag.textContent !== css) tag.textContent = css;
+			if (!existing) {
+				tag.dataset.plugin = "dsh-subscription-oauth";
+				tag.dataset.pluginCss = tagId;
+				document.head.appendChild(tag);
+			}
 		}
 		var SubscriptionAuth_module_css_default = {
-			"facts": "_4vOOKW_facts",
-			"pageIntro": "_4vOOKW_pageIntro",
-			"pageHint": "_4vOOKW_pageHint",
-			"subtitle": "_4vOOKW_subtitle",
-			"device": "_4vOOKW_device",
-			"title": "_4vOOKW_title",
-			"pageTitle": "_4vOOKW_pageTitle",
-			"head": "_4vOOKW_head",
-			"done": "_4vOOKW_done",
 			"actions": "_4vOOKW_actions",
-			"choice": "_4vOOKW_choice",
-			"pageHead": "_4vOOKW_pageHead",
-			"choiceHint": "_4vOOKW_choiceHint",
-			"cards": "_4vOOKW_cards",
-			"value": "_4vOOKW_value",
-			"page": "_4vOOKW_page",
-			"choices": "_4vOOKW_choices",
-			"root": "_4vOOKW_root",
-			"error": "_4vOOKW_error",
-			"link": "_4vOOKW_link",
 			"answerRow": "_4vOOKW_answerRow",
-			"titles": "_4vOOKW_titles",
 			"body": "_4vOOKW_body",
-			"hint": "_4vOOKW_hint",
+			"cards": "_4vOOKW_cards",
+			"choice": "_4vOOKW_choice",
+			"choiceHint": "_4vOOKW_choiceHint",
+			"choices": "_4vOOKW_choices",
 			"code": "_4vOOKW_code",
-			"pageError": "_4vOOKW_pageError",
-			"notice": "_4vOOKW_notice",
-			"spin": "_4vOOKW_spin",
+			"colorSetting": "_4vOOKW_colorSetting",
+			"device": "_4vOOKW_device",
+			"done": "_4vOOKW_done",
+			"error": "_4vOOKW_error",
+			"facts": "_4vOOKW_facts",
+			"head": "_4vOOKW_head",
+			"hint": "_4vOOKW_hint",
 			"label": "_4vOOKW_label",
-			"warning": "_4vOOKW_warning"
+			"link": "_4vOOKW_link",
+			"notice": "_4vOOKW_notice",
+			"page": "_4vOOKW_page",
+			"pageError": "_4vOOKW_pageError",
+			"pageHead": "_4vOOKW_pageHead",
+			"pageHint": "_4vOOKW_pageHint",
+			"pageIntro": "_4vOOKW_pageIntro",
+			"pageTitle": "_4vOOKW_pageTitle",
+			"quota": "_4vOOKW_quota",
+			"quotaHead": "_4vOOKW_quotaHead",
+			"root": "_4vOOKW_root",
+			"signedIn": "_4vOOKW_signedIn",
+			"spin": "_4vOOKW_spin",
+			"subtitle": "_4vOOKW_subtitle",
+			"title": "_4vOOKW_title",
+			"titles": "_4vOOKW_titles",
+			"value": "_4vOOKW_value",
+			"warning": "_4vOOKW_warning",
+			"windows": "_4vOOKW_windows"
 		};
 		//#endregion
 		//#region src/client/ErrorBoundary.tsx
@@ -270,7 +595,7 @@ window.__ModuleLoader__.load({
 		* @param props - the mounted Remote namespace getter and the bound dictionary.
 		* @returns the page.
 		*/
-		function SubscriptionAuth({ getApi, t }) {
+		function SubscriptionAuth({ getApi, t, store }) {
 			const [remote, setRemote] = (0, react.useState)(() => getApi() === void 0 ? "connecting" : "ready");
 			const mounted = (0, react.useRef)(true);
 			(0, react.useEffect)(() => {
@@ -326,7 +651,8 @@ window.__ModuleLoader__.load({
 						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ProviderCard, {
 							provider,
 							getApi,
-							t
+							t,
+							store
 						})
 					}, provider.id))
 				}) : remote === "missing" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
@@ -339,7 +665,7 @@ window.__ModuleLoader__.load({
 			});
 		}
 		/** One provider's card. Its state and timers are entirely its own. */
-		function ProviderCard({ provider, getApi, t }) {
+		function ProviderCard({ provider, getApi, t, store }) {
 			const [status, setStatus] = (0, react.useState)(null);
 			const [flash, setFlash] = (0, react.useState)(null);
 			const [answer, setAnswer] = (0, react.useState)("");
@@ -376,6 +702,16 @@ window.__ModuleLoader__.load({
 				reload();
 			}, [reload]);
 			const phase = phaseOf(status);
+			const signedIn = status?.signedIn;
+			const previous = (0, react.useRef)(signedIn);
+			(0, react.useLayoutEffect)(() => {
+				if (provider.id === "codex" && previous.current !== void 0 && previous.current !== signedIn) store.authChanged(Boolean(signedIn));
+				previous.current = signedIn;
+			}, [
+				provider.id,
+				signedIn,
+				store
+			]);
 			(0, react.useEffect)(() => {
 				if (phase !== "running") return void 0;
 				let cancelled = false;
@@ -497,7 +833,6 @@ window.__ModuleLoader__.load({
 					window.open(noticeUrl, "_blank", "noopener,noreferrer");
 				} catch {}
 			}, [noticeUrl, noticeCode]);
-			const signedIn = status?.signedIn === true;
 			const running = phase === "running";
 			const ready = status?.ready !== false;
 			const canSignIn = ready && status?.flowAvailable === true;
@@ -589,7 +924,12 @@ window.__ModuleLoader__.load({
 					}),
 					status === null || !ready ? null : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 						className: SubscriptionAuth_module_css_default.actions,
-						children: [signedIn ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+						children: [signedIn ? provider.id === "codex" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SignedInActions, {
+							store,
+							t,
+							signingOut: busy,
+							signOut
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
 							variant: "outline",
 							size: "sm",
 							disabled: busy,
@@ -622,6 +962,86 @@ window.__ModuleLoader__.load({
 						}) : null]
 					})
 				]
+			});
+		}
+		function SignedInActions({ store, t, signingOut, signOut }) {
+			const { ready, error, busy, refresh, colors, unsaved, setColors } = useQuota(store);
+			const colorHint = (0, react.useId)();
+			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				className: SubscriptionAuth_module_css_default.signedIn,
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					className: SubscriptionAuth_module_css_default.actions,
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+							variant: "outline",
+							size: "sm",
+							disabled: busy || signingOut,
+							onClick: refresh,
+							children: t("testConnection")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, {
+							variant: "outline",
+							size: "sm",
+							disabled: signingOut,
+							onClick: signOut,
+							children: t("signOut")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							className: SubscriptionAuth_module_css_default.notice,
+							children: t("testHint")
+						})
+					]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+					className: SubscriptionAuth_module_css_default.quota,
+					"aria-label": t("quota"),
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							className: SubscriptionAuth_module_css_default.quotaHead,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("quota") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								role: "status",
+								className: busy ? SubscriptionAuth_module_css_default.notice : error ? SubscriptionAuth_module_css_default.error : SubscriptionAuth_module_css_default.done,
+								children: busy ? t("testing") : error ? t(error) : ready && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [t("quotaConnected"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+									className: SubscriptionAuth_module_css_default.notice,
+									children: [
+										" · ",
+										t("refreshed"),
+										" ",
+										new Date(ready.checkedAt).toLocaleTimeString()
+									]
+								})] })
+							})]
+						}),
+						busy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("progress", { "aria-label": t("testing") }),
+						ready && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+							className: SubscriptionAuth_module_css_default.windows,
+							children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(QuotaWindows, {
+								windows: ready.windows,
+								t,
+								colors
+							})
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+							className: SubscriptionAuth_module_css_default.colorSetting,
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [t("quotaColors"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+								id: colorHint,
+								className: SubscriptionAuth_module_css_default.notice,
+								children: t("quotaColorsHint")
+							})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								role: "switch",
+								"aria-label": t("quotaColors"),
+								"aria-describedby": colorHint,
+								checked: colors,
+								onChange: (event) => setColors(event.currentTarget.checked)
+							})]
+						}),
+						unsaved && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							role: "status",
+							className: SubscriptionAuth_module_css_default.notice,
+							children: t("colorUnsaved")
+						})
+					]
+				})]
 			});
 		}
 		/** The body of a running attempt: what the flow last said, and what it asks. */
@@ -793,6 +1213,31 @@ window.__ModuleLoader__.load({
 		/** The locale namespace this plugin registers its dictionaries under. */
 		const NS = "subscription-oauth";
 		const zh = {
+			quota: "Codex 剩余额度",
+			quotaColors: "颜色随用量变化",
+			quotaColorsHint: "剩余超过 50% 为绿色，降至 50% 变橙，降至 20% 变红。",
+			colorUnsaved: "无法保存颜色设置，本次选择仅在当前页面生效。",
+			testConnection: "测试连接",
+			testHint: "测试仅查询额度，不发送模型请求。",
+			testing: "正在测试连接…",
+			quotaConnected: "额度接口连接成功",
+			remaining: "剩余",
+			primary: "主要额度",
+			secondary: "次要额度",
+			day: "天",
+			hour: "小时",
+			minute: "分钟",
+			second: "秒",
+			resetsIn: "距重置",
+			resetDue: "等待额度更新",
+			noReset: "暂未提供重置时间",
+			refreshed: "更新于",
+			refresh: "刷新额度",
+			refreshing: "正在刷新…",
+			quotaSignedOut: "请在「设置 → 订阅登录」中登录。",
+			quotaExpired: "授权已过期。使用 Codex 后刷新额度，或重新登录。",
+			quotaLimited: "查询过于频繁，请稍后刷新。",
+			quotaUnavailable: "暂时无法读取额度，请稍后刷新。",
 			nav: "订阅登录",
 			heading: "订阅登录",
 			intro: "用已有的 ChatGPT 或 Claude 订阅登录，不需要 API Key。",
@@ -844,6 +1289,31 @@ window.__ModuleLoader__.load({
 			retry: "重试"
 		};
 		const en = {
+			quota: "Codex remaining quota",
+			quotaColors: "Color by usage",
+			quotaColorsHint: "Green above 50% remaining, orange at 50%, red at 20% or less.",
+			colorUnsaved: "Could not save this setting. It applies only to the current page.",
+			testConnection: "Test connection",
+			testHint: "The test checks quota without sending a model request.",
+			testing: "Testing connection…",
+			quotaConnected: "Quota service connected",
+			remaining: "Remaining",
+			primary: "Primary limit",
+			secondary: "Secondary limit",
+			day: "d",
+			hour: "h",
+			minute: "m",
+			second: "s",
+			resetsIn: "Resets in",
+			resetDue: "Awaiting updated quota",
+			noReset: "Reset time unavailable",
+			refreshed: "Updated",
+			refresh: "Refresh quota",
+			refreshing: "Refreshing…",
+			quotaSignedOut: "Sign in under Settings → Subscriptions.",
+			quotaExpired: "Authorization expired. Refresh after using Codex or sign in again.",
+			quotaLimited: "Too many requests. Refresh later.",
+			quotaUnavailable: "Quota unavailable. Refresh later.",
 			nav: "Subscriptions",
 			heading: "Subscription sign-in",
 			intro: "Sign in with the ChatGPT or Claude subscription you already have. No API key needed.",
@@ -965,6 +1435,7 @@ window.__ModuleLoader__.load({
 			"remote"
 		];
 		/** The slot: one page in the settings sidebar. */
+		const TOOLBAR = "conversation.input.right";
 		const SLOT = "settings.section";
 		/** This section's id, and the order it takes among the built-in sections. */
 		const SECTION_ID = "subscription-oauth";
@@ -986,6 +1457,11 @@ window.__ModuleLoader__.load({
 			}), "subscription-auth: dictionaries");
 			const lookup = ctx.locale.bind(NS);
 			const t = bindMessages(lookup);
+			const getApi = () => ctx.get(`remote.${NAMESPACE}`);
+			const store = createQuotaStore(async () => {
+				const api = getApi();
+				return api ? unwrap(await api.quota()) : { state: "unavailable" };
+			});
 			ctx.effect(() => {
 				let dispose;
 				let unloaded = false;
@@ -1014,7 +1490,21 @@ window.__ModuleLoader__.load({
 					title: t("failed"),
 					retry: t("retry")
 				} }, (0, react.createElement)(SubscriptionAuth, {
-					getApi: () => ctx.get(`remote.${NAMESPACE}`),
+					getApi,
+					store,
+					t
+				})));
+			});
+			ctx.inject([`remote.${NAMESPACE}`], (scoped) => {
+				scoped.slots.inject(TOOLBAR, () => scoped.slots.register({
+					name: TOOLBAR,
+					id: "codex-quota",
+					order: 90,
+					locale: NS,
+					label: () => t("quota")
+				}, (props) => (0, react.createElement)(CodexQuotaButton, {
+					...props,
+					store,
 					t
 				})));
 			});

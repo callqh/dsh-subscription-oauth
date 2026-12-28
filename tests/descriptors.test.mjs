@@ -157,14 +157,14 @@ test('the declared methods match the host service', async () => {
   const contribution = await contributionOf()
   assert.deepEqual(
     contribution.descriptors.map((descriptor) => descriptor.method),
-    ['status', 'signIn', 'answer', 'cancel', 'signOut'],
+    ['quota', 'status', 'signIn', 'answer', 'cancel', 'signOut'],
   )
-  // Every method names the provider; `answer` adds the value after it, in
+  // Every login method names the provider; `answer` adds the value after it, in
   // the host method's own parameter order.
   for (const descriptor of contribution.descriptors) {
     assert.deepEqual(
       descriptor.parameters.map((parameter) => parameter.wire),
-      descriptor.method === 'answer' ? ['provider', 'value'] : ['provider'],
+      descriptor.method === 'quota' ? [] : descriptor.method === 'answer' ? ['provider', 'value'] : ['provider'],
       descriptor.method,
     )
     assert.equal(descriptor.namespace, 'subscriptionAuth')

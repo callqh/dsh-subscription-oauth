@@ -4,25 +4,27 @@
 
 It runs inside the Harness host process, so it can reach whatever the host can.
 The question worth answering is what it *does* reach, and that is deliberately
-small: three Cordis services, and nothing else.
+small: three Cordis services and one fixed Codex usage endpoint.
 
 | Service | Used for | Not used for |
 |---|---|---|
 | `ctx.authorization` | starting, cancelling and observing the `openai-codex` and `anthropic` flows | registering a flow of its own |
-| `ctx.credentials` | reading one record's presence for display; deleting it on sign-out | writing, copying or rotating anything |
+| `ctx.credentials` | reading grants for display and Codex usage; deleting it on sign-out | writing, copying or rotating anything |
 | `ctx.settings` | one read-only `describe()` to see whether each route is declared | any write |
 
-No filesystem access, no network calls, no child processes, no environment
-reads. The only outbound traffic in the whole sign-in is pi-ai's, inside
-`ctx.authorization.begin()`.
+The only direct network call is a GET to `https://chatgpt.com/backend-api/wham/usage`.
+The host sends the existing Codex bearer token and optional account ID, rejects
+redirects and times out after ten seconds. The browser cannot override the URL,
+headers or account. Only numeric quota facts or a fixed status cross Remote.
+The browser stores the color preference, not credentials or usage, in localStorage.
 
 ## Where the credentials live
 
 Each provider has one record in the harness credential store, under its own
 key — `llm-pi-ai/openai-codex` for Codex and `llm-pi-ai/anthropic` for Claude.
-The payload is written by pi-ai in pi-ai's format and is opaque to this plugin:
-Codex's record is read only to project an account id, a plan tier and an expiry
-for display; Claude's is read only to project an expiry.
+The payload is written by pi-ai in pi-ai's format and is not modified by this plugin:
+Codex's record is read to project an account id, a plan tier and an expiry
+for display and to authenticate usage requests; Claude's is read to project an expiry.
 
 There is no second copy. In particular this plugin does **not** write an API key,
 does not use the `apiKeyEnv` route, and does not touch `~/.codex/auth.json` or
@@ -48,7 +50,7 @@ screen by design, not a secret. The browser never sends a credential back; the
 only arguments it sends are a provider id (`codex` / `claude`) and, for a text
 prompt, the value the human typed.
 
-## The one place a token is touched
+## Token decoding
 
 Codex's `grantFacts()` base64-decodes the access token's middle segment to read
 `https://api.openai.com/auth.chatgpt_plan_type` for the plan label. That decode
