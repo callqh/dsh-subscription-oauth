@@ -16,5 +16,5 @@
 # The entry id is what a user sees in the plugin list and what the profile
 # patch targets for configuration, so it is the plugin's own name.
 - insert:
-    - id: codex-oauth
+    - id: subscription-oauth
       name: ./lib/index.js

@@ -17,7 +17,7 @@
  * already signed-in record keeps working, because the request path reads the
  * payload through pi-ai and never through here.
  *
- * @module dsh-codex-oauth/providers/codex
+ * @module dsh-subscription-oauth/providers/codex
  */
 import { credentialKey, type CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import {

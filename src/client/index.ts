@@ -1,5 +1,5 @@
 /**
- * dsh-codex-oauth — browser entry.
+ * dsh-subscription-oauth — browser entry.
  *
  * ## The seat
  *
@@ -44,7 +44,7 @@
  * shape. The breadcrumbs below exist for the same reason: they make the console
  * answer "did this bundle even run".
  *
- * @module dsh-codex-oauth/client
+ * @module dsh-subscription-oauth/client
  */
 import { createElement } from 'react'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
@@ -55,10 +55,10 @@ import { NS, bindMessages, en, zh } from './locales.ts'
 import type { ClientContext } from './types.ts'
 
 /** This plugin's own name. Also the prefix of every line this file logs. */
-export const name = 'codex-oauth'
+export const name = 'subscription-oauth'
 
 /** Prefix for the breadcrumbs; grepping the console for it finds all of them. */
-const TAG = '[dsh-codex-oauth]'
+const TAG = '[dsh-subscription-oauth]'
 
 // 'remote' is where `$mount` lives. The namespace it installs is NOT injected —
 // see the module note.

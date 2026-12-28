@@ -5,7 +5,7 @@
  * says in the user's language is named here, so adding a provider adapter on
  * the host is paired with one entry of copy on the client.
  *
- * @module dsh-codex-oauth/client/providers
+ * @module dsh-subscription-oauth/client/providers
  */
 import type { ProviderId } from '../wire.ts'
 import type { MessageKey } from './locales.ts'

@@ -137,7 +137,7 @@ test('the real reflection registry accepts the contribution', async () => {
 
 test('every parameter codec is strict and every result codec is not', async () => {
   const contribution = await contributionOf()
-  assert.equal(contribution.package, 'dsh-codex-oauth')
+  assert.equal(contribution.package, 'dsh-subscription-oauth')
   for (const descriptor of contribution.descriptors) {
     // The gateway refuses to mount a contribution whose parameter codec is not
     // `strict`; the registry refuses one whose strict codec has no factory.

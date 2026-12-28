@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="572" viewBox="0 0 1200 572" role="img" aria-label="dsh-subscription-oauth（本插件） — DeepSeek Harness · 宿主 — 供应商（外部）">
+  <title>dsh-subscription-oauth（本插件）</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z" fill="#64748b"/></marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z" fill="#2563eb"/></marker>
+  </defs>
+  <rect width="1200" height="572" fill="#ffffff"/>
+  <g font-family="system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif" fill="#0f172a">
+    <!-- panels -->
+    <rect x="24" y="24" width="300" height="508" rx="16" fill="#f8fbff" stroke="#bfdbfe"/>
+    <rect x="444" y="24" width="360" height="508" rx="16" fill="#f8fafc" stroke="#cbd5e1"/>
+    <rect x="924" y="24" width="252" height="508" rx="16" fill="#fffdf5" stroke="#fde68a"/>
+    <text x="174" y="50" text-anchor="middle" font-size="15" font-weight="600" fill="#1e3a8a">dsh-subscription-oauth（本插件）</text>
+    <text x="624" y="50" text-anchor="middle" font-size="15" font-weight="600" fill="#334155">DeepSeek Harness · 宿主</text>
+    <text x="1050" y="50" text-anchor="middle" font-size="15" font-weight="600" fill="#92400e">供应商（外部）</text>
+
+    <!-- plugin nodes -->
+    <rect x="44" y="74" width="260" height="68" rx="10" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="174" y="101" text-anchor="middle" font-size="14" font-weight="600">设置 → 订阅登录</text>
+    <text x="174" y="122" text-anchor="middle" font-size="11.5" fill="#475569">OpenAI Codex 卡片 · Claude 卡片</text>
+    <rect x="44" y="180" width="260" height="60" rx="10" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="174" y="204" text-anchor="middle" font-size="13" font-weight="600" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace">subscriptionAuth</text>
+    <text x="174" y="224" text-anchor="middle" font-size="12" fill="#475569">Remote 服务</text>
+    <rect x="44" y="278" width="260" height="60" rx="10" fill="#ffffff" stroke="#93c5fd"/>
+    <text x="174" y="302" text-anchor="middle" font-size="13" font-weight="600">Provider 适配器</text>
+    <text x="174" y="322" text-anchor="middle" font-size="12" fill="#475569" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace">codex · claude</text>
+    <path d="M 174 144 V 178" fill="none" stroke="#2563eb" stroke-width="1.4" marker-start="url(#arrow-blue)" marker-end="url(#arrow-blue)"/>
+    <text x="184" y="166" font-size="10.5" fill="#64748b">Remote RPC</text>
+    <path d="M 174 242 V 276" fill="none" stroke="#2563eb" stroke-width="1.4" marker-end="url(#arrow-blue)"/>
+
+    <!-- scope note -->
+    <text x="46" y="412" font-size="12" font-weight="600" fill="#1e3a8a">职责边界</text>
+    <text x="46" y="434" font-size="11" fill="#475569">· 发起 / 取消登录，转发授权提示</text>
+    <text x="46" y="453" font-size="11" fill="#475569">· 读取并展示脱敏后的登录状态</text>
+    <text x="46" y="472" font-size="11" fill="#475569">· 不实现 OAuth，不存储 token</text>
+    <text x="46" y="491" font-size="11" fill="#475569">· 不负责 token 刷新</text>
+
+    <!-- host nodes -->
+    <rect x="474" y="74" width="300" height="52" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="624" y="105" text-anchor="middle" font-size="13.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace">ctx.authorization</text>
+    <rect x="474" y="180" width="300" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="624" y="204" text-anchor="middle" font-size="13.5" font-weight="600">llm-pi-ai OAuth flows</text>
+    <text x="624" y="224" text-anchor="middle" font-size="12" fill="#475569" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace">openai-codex · anthropic</text>
+    <rect x="494" y="290" width="260" height="62" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="624" y="316" text-anchor="middle" font-size="13.5" font-weight="600" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace">ctx.credentials</text>
+    <text x="624" y="336" text-anchor="middle" font-size="11.5" fill="#475569">OAuth grant · 每个 provider 一条</text>
+    <rect x="474" y="417" width="300" height="52" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="624" y="448" text-anchor="middle" font-size="13.5" font-weight="600">llm-pi-ai 路由</text>
+    <path d="M 624 128 V 178" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="634" y="157" font-size="10.5" fill="#64748b">运行</text>
+    <path d="M 624 244 V 288" fill="none" stroke="#64748b" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <text x="634" y="270" font-size="10.5" fill="#64748b">写入凭证（pi-ai）</text>
+    <path d="M 624 354 V 415" fill="none" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+    <text x="634" y="388" font-size="10.5" fill="#64748b">读取 token</text>
+
+    <!-- external nodes -->
+    <rect x="944" y="180" width="212" height="62" rx="10" fill="#ffffff" stroke="#fbbf24"/>
+    <text x="1050" y="206" text-anchor="middle" font-size="14" font-weight="600">ChatGPT / Claude</text>
+    <text x="1050" y="226" text-anchor="middle" font-size="12" fill="#475569">OAuth 端点</text>
+    <rect x="944" y="417" width="212" height="52" rx="10" fill="#ffffff" stroke="#fbbf24"/>
+    <text x="1050" y="448" text-anchor="middle" font-size="13.5" font-weight="600">模型 API</text>
+
+    <!-- cross-panel edges -->
+    <path d="M 304 200 H 364 V 100 H 472" fill="none" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+    <text x="370" y="170" font-size="10.5" fill="#64748b">begin / cancel</text>
+    <path d="M 304 220 H 404 V 321 H 492" fill="none" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+    <text x="398" y="270" text-anchor="end" font-size="10" fill="#64748b">status / signOut</text>
+    <path d="M 774 211 H 942" fill="none" stroke="#64748b" stroke-width="1.4" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+    <text x="859" y="201" text-anchor="middle" font-size="10.5" fill="#64748b">OAuth</text>
+    <path d="M 774 443 H 942" fill="none" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+    <text x="859" y="433" text-anchor="middle" font-size="10.5" fill="#64748b">模型请求</text>
+
+    <!-- legend -->
+    <path d="M 952 300 H 990" fill="none" stroke="#64748b" stroke-width="1.4"/>
+    <text x="1000" y="304" font-size="11" fill="#475569">登录路径</text>
+    <path d="M 952 324 H 990" fill="none" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5 4"/>
+    <text x="1000" y="328" font-size="11" fill="#475569">模型请求路径</text>
+
+    <!-- footnote -->
+    <text x="600" y="556" text-anchor="middle" font-size="11.5" fill="#64748b">虚线：模型请求由 llm-pi-ai 直接使用已存凭证，不经过本插件。</text>
+  </g>
+</svg>

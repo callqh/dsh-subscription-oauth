@@ -261,12 +261,12 @@ async function signInProbe(url, cookie, check, provider, expectedIds) {
  * plugin load, activate and claim its seat correctly while showing nothing.
  *
  * The staging home is isolated, so no real credential is in reach and the card
- * is always captured in its signed-out state — which is also the state a new
- * user sees, and the reason the committed screenshot carries no account.
+ * is always observed in its signed-out state — which is also the state a new
+ * user sees.
  *
  * @param url - the banner URL.
  * @param check - the assertion recorder.
- * @param screenshotPath - where to write the card image, if anywhere.
+ * @param screenshotPath - optional path to write a local screenshot, if requested.
  */
 async function browserProbe(url, check, screenshotPath) {
   let chromium
@@ -316,8 +316,8 @@ async function browserProbe(url, check, screenshotPath) {
       await page.waitForTimeout(1500)
     }
 
-    const lines = console_.filter((line) => line.includes('[dsh-codex-oauth]'))
-    check('the browser bundle ran', lines.some((line) => line.includes('client apply')), lines.join(' | ') || 'no [dsh-codex-oauth] output at all')
+    const lines = console_.filter((line) => line.includes('[dsh-subscription-oauth]'))
+    check('the browser bundle ran', lines.some((line) => line.includes('client apply')), lines.join(' | ') || 'no [dsh-subscription-oauth] output at all')
     check('its Remote namespace mounted', lines.some((line) => line.includes('mounted')), lines.join(' | '))
     check('its settings section registered', lines.some((line) => line.includes('section')), lines.join(' | '))
 
@@ -475,8 +475,8 @@ const sourcePatch = await readFile(join(sourceDir, 'cordis.patch.yml'), 'utf8')
 // The bundle's own patch supplies the row, so a profile that lists the bundle
 // needs no insert of its own. A profile that carries an explicit row WOULD get
 // the insert twice, and the loader rejects that.
-if (/^\s*-\s*id:\s*codex-oauth\s*$/m.test(sourcePatch)) {
-  process.stderr.write(`stage-verify: ${JSON.stringify(options.source)} already inserts the codex-oauth row; mirror a profile that does not\n`)
+if (/^\s*-\s*id:\s*subscription-oauth\s*$/m.test(sourcePatch)) {
+  process.stderr.write(`stage-verify: ${JSON.stringify(options.source)} already inserts the subscription-oauth row; mirror a profile that does not\n`)
   process.exit(2)
 }
 
@@ -492,8 +492,8 @@ await writeFile(join(stageDir, 'cordis.yml'), '# staging profile; the tree is co
 await writeFile(join(stageDir, 'package.json'), `${JSON.stringify({
   name: `dsh-profile-${options.name}`,
   private: true,
-  dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-codex-oauth'] } },
-  dependencies: { 'dsh-codex-oauth': `file:${archive}` },
+  dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-subscription-oauth'] } },
+  dependencies: { 'dsh-subscription-oauth': `file:${archive}` },
 }, null, 2)}\n`)
 // The routes the cards need are part of the mirror too: without them the probe
 // reports `routeConfigured: false` and a sign-in would not make the models
@@ -526,8 +526,8 @@ try {
   check('no entry failed to activate', audit === null, audit?.[0])
 
   const session = await openSession(url)
-  const row = /\{"id":"dsh-codex-oauth"[^}]*\}/.exec(session.html)?.[0]
-  check('the client bundle is in the page module graph', row !== undefined, 'no graph row for dsh-codex-oauth')
+  const row = /\{"id":"dsh-subscription-oauth"[^}]*\}/.exec(session.html)?.[0]
+  check('the client bundle is in the page module graph', row !== undefined, 'no graph row for dsh-subscription-oauth')
 
   const account = await callRemote(url, session.cookie, 'account/getState')
   check('built-in account service remains available', account?.ok === true, JSON.stringify(account?.error ?? null))

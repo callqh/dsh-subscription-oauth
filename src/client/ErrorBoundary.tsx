@@ -7,7 +7,7 @@
  * smallest thing that can work: it renders the failure in place, in the
  * card's own words, and offers nothing it cannot deliver.
  *
- * @module dsh-codex-oauth/client/ErrorBoundary
+ * @module dsh-subscription-oauth/client/ErrorBoundary
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import styles from './SubscriptionAuth.module.css'
@@ -53,7 +53,7 @@ export class CardErrorBoundary extends Component<CardErrorBoundaryProps, CardErr
    * @param info - React's component stack.
    */
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.warn('[dsh-codex-oauth] a subscription sign-in card failed to render', error, info.componentStack)
+    console.warn('[dsh-subscription-oauth] a subscription sign-in card failed to render', error, info.componentStack)
   }
 
   /**

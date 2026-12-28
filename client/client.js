@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-	id: "dsh-codex-oauth",
+	id: "dsh-subscription-oauth",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;
@@ -34,11 +34,11 @@ window.__ModuleLoader__.load({
 		/** The Remote namespace, which is the host Service key. */
 		const NAMESPACE = "subscriptionAuth";
 		/** The package name this contribution is attributed to in diagnostics. */
-		const PACKAGE = "dsh-codex-oauth";
+		const PACKAGE = "dsh-subscription-oauth";
 		/** The schema of an argument this plugin sends: a string. */
 		const TEXT_SCHEMA = Object.freeze({ "~standard": Object.freeze({
 			version: 1,
-			vendor: "dsh-codex-oauth",
+			vendor: "dsh-subscription-oauth",
 			validate: (value) => typeof value === "string" ? { value } : { issues: [{ message: "expected a string" }] }
 		}) });
 		/** The parameter codec for one endpoint's field, named the generated way. */
@@ -96,46 +96,46 @@ window.__ModuleLoader__.load({
 			throw new Error(typeof message === "string" && message.length > 0 ? message : "与 Harness 主进程通信失败");
 		}
 		//#endregion
-		//#region \0codex-css:src/client/SubscriptionAuth.module.css.mjs
+		//#region \0subscription-css:src/client/SubscriptionAuth.module.css.mjs
 		const css = "._4vOOKW_page{flex-direction:column;gap:16px;max-width:760px;padding-bottom:24px;display:flex}._4vOOKW_pageHead{flex-direction:column;gap:4px;display:flex}._4vOOKW_pageTitle{color:var(--dsw-alias-label-primary);margin:0;font-size:16px;font-weight:600;line-height:24px}._4vOOKW_pageIntro{color:var(--dsw-alias-label-tertiary);margin:0;font-size:13px;line-height:20px}._4vOOKW_pageHint{color:var(--dsw-alias-label-tertiary);font-size:13px;line-height:20px}._4vOOKW_pageError{color:var(--dsw-alias-state-error-primary);font-size:13px;line-height:20px}._4vOOKW_cards{flex-direction:column;gap:12px;display:flex}._4vOOKW_root{background:var(--dsw-alias-bg-layer-1,transparent);border:1px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-lg,12px);flex-direction:column;gap:12px;padding:16px;display:flex}._4vOOKW_head{align-items:flex-start;gap:12px;min-height:24px;display:flex}._4vOOKW_titles{flex-direction:column;flex:1;gap:2px;min-width:0;display:flex}._4vOOKW_title{color:var(--dsw-alias-label-primary);margin:0;font-size:14px;font-weight:600;line-height:22px}._4vOOKW_subtitle{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_body{flex-direction:column;gap:8px;display:flex}._4vOOKW_facts{grid-template-columns:56px minmax(0,1fr);align-items:baseline;gap:6px 12px;font-size:13px;line-height:22px;display:grid}._4vOOKW_label{color:var(--dsw-alias-label-tertiary)}._4vOOKW_value{color:var(--dsw-alias-label-primary);overflow-wrap:anywhere;min-width:0}._4vOOKW_hint{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_error{color:var(--dsw-alias-state-error-primary);font-size:12px;line-height:18px}._4vOOKW_notice{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}._4vOOKW_done{color:var(--dsw-alias-state-success-primary,var(--dsw-alias-label-secondary));font-size:12px;line-height:18px}._4vOOKW_warning{background:var(--dsw-alias-state-warn-tertiary,transparent);border:1px solid var(--dsw-alias-state-warn-primary,var(--dsw-alias-border-l2));border-radius:var(--dsw-radius-md,8px);color:var(--dsw-alias-label-primary);flex-direction:column;gap:2px;padding:8px 10px;font-size:12px;line-height:18px;display:flex}._4vOOKW_warning strong{color:var(--dsw-alias-state-warn-label,var(--dsw-alias-label-primary));font-weight:600}._4vOOKW_actions{flex-wrap:wrap;align-items:center;gap:8px;display:flex}._4vOOKW_device{flex-direction:column;gap:6px;display:flex}._4vOOKW_code{background:var(--dsw-alias-bg-module-platform,var(--dsw-alias-bg-layer-2));border:1px dashed var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md,8px);color:var(--dsw-alias-label-primary);letter-spacing:3px;align-self:flex-start;padding:6px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:20px;font-weight:600}._4vOOKW_link{color:var(--dsw-alias-brand-primary);overflow-wrap:anywhere;font-size:12px;text-decoration:none}._4vOOKW_link:hover{text-decoration:underline}._4vOOKW_choices{flex-direction:column;gap:6px;display:flex}._4vOOKW_choice{text-align:left;flex-direction:column;align-items:flex-start;gap:1px;display:flex}._4vOOKW_choiceHint{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px}._4vOOKW_answerRow{flex-wrap:wrap;align-items:center;gap:8px;display:flex}._4vOOKW_answerRow>:first-child{flex:1;min-width:180px}._4vOOKW_spin{flex:none;animation:1s linear infinite _4vOOKW_spin}@keyframes _4vOOKW_spin{to{transform:rotate(360deg)}}";
-		const tagId = "dsh-codex-oauth/SubscriptionAuth.module.css";
+		const tagId = "dsh-subscription-oauth/SubscriptionAuth.module.css";
 		if (typeof document !== "undefined" && document.querySelector("style[data-plugin-css=" + JSON.stringify(tagId) + "]") === null) {
 			const tag = document.createElement("style");
-			tag.dataset.plugin = "dsh-codex-oauth";
+			tag.dataset.plugin = "dsh-subscription-oauth";
 			tag.dataset.pluginCss = tagId;
 			tag.textContent = css;
 			document.head.appendChild(tag);
 		}
 		var SubscriptionAuth_module_css_default = {
-			"choiceHint": "_4vOOKW_choiceHint",
-			"head": "_4vOOKW_head",
-			"value": "_4vOOKW_value",
-			"link": "_4vOOKW_link",
-			"subtitle": "_4vOOKW_subtitle",
-			"done": "_4vOOKW_done",
-			"body": "_4vOOKW_body",
-			"page": "_4vOOKW_page",
-			"cards": "_4vOOKW_cards",
-			"label": "_4vOOKW_label",
-			"actions": "_4vOOKW_actions",
-			"code": "_4vOOKW_code",
-			"pageIntro": "_4vOOKW_pageIntro",
-			"notice": "_4vOOKW_notice",
-			"pageTitle": "_4vOOKW_pageTitle",
-			"title": "_4vOOKW_title",
-			"pageHead": "_4vOOKW_pageHead",
-			"choice": "_4vOOKW_choice",
-			"spin": "_4vOOKW_spin",
-			"pageError": "_4vOOKW_pageError",
-			"error": "_4vOOKW_error",
-			"titles": "_4vOOKW_titles",
 			"facts": "_4vOOKW_facts",
-			"device": "_4vOOKW_device",
-			"root": "_4vOOKW_root",
-			"answerRow": "_4vOOKW_answerRow",
-			"choices": "_4vOOKW_choices",
-			"hint": "_4vOOKW_hint",
+			"pageIntro": "_4vOOKW_pageIntro",
 			"pageHint": "_4vOOKW_pageHint",
+			"subtitle": "_4vOOKW_subtitle",
+			"device": "_4vOOKW_device",
+			"title": "_4vOOKW_title",
+			"pageTitle": "_4vOOKW_pageTitle",
+			"head": "_4vOOKW_head",
+			"done": "_4vOOKW_done",
+			"actions": "_4vOOKW_actions",
+			"choice": "_4vOOKW_choice",
+			"pageHead": "_4vOOKW_pageHead",
+			"choiceHint": "_4vOOKW_choiceHint",
+			"cards": "_4vOOKW_cards",
+			"value": "_4vOOKW_value",
+			"page": "_4vOOKW_page",
+			"choices": "_4vOOKW_choices",
+			"root": "_4vOOKW_root",
+			"error": "_4vOOKW_error",
+			"link": "_4vOOKW_link",
+			"answerRow": "_4vOOKW_answerRow",
+			"titles": "_4vOOKW_titles",
+			"body": "_4vOOKW_body",
+			"hint": "_4vOOKW_hint",
+			"code": "_4vOOKW_code",
+			"pageError": "_4vOOKW_pageError",
+			"notice": "_4vOOKW_notice",
+			"spin": "_4vOOKW_spin",
+			"label": "_4vOOKW_label",
 			"warning": "_4vOOKW_warning"
 		};
 		//#endregion
@@ -149,7 +149,7 @@ window.__ModuleLoader__.load({
 		* smallest thing that can work: it renders the failure in place, in the
 		* card's own words, and offers nothing it cannot deliver.
 		*
-		* @module dsh-codex-oauth/client/ErrorBoundary
+		* @module dsh-subscription-oauth/client/ErrorBoundary
 		*/
 		/**
 		* Render `children`, or the failure that replaced them.
@@ -173,7 +173,7 @@ window.__ModuleLoader__.load({
 			* @param info - React's component stack.
 			*/
 			componentDidCatch(error, info) {
-				console.warn("[dsh-codex-oauth] a subscription sign-in card failed to render", error, info.componentStack);
+				console.warn("[dsh-subscription-oauth] a subscription sign-in card failed to render", error, info.componentStack);
 			}
 			/**
 			* @returns the card, or its failure notice.
@@ -247,7 +247,7 @@ window.__ModuleLoader__.load({
 		* mount rather than at runtime, which is a worse trade for a flow whose whole
 		* interactive window is a couple of minutes.
 		*
-		* @module dsh-codex-oauth/client/SubscriptionAuth
+		* @module dsh-subscription-oauth/client/SubscriptionAuth
 		*/
 		/** How often a running attempt is re-read. Short enough to feel live. */
 		const POLL_MS = 1200;
@@ -275,7 +275,7 @@ window.__ModuleLoader__.load({
 			const mounted = (0, react.useRef)(true);
 			(0, react.useEffect)(() => {
 				mounted.current = true;
-				console.info("[dsh-codex-oauth] subscription sign-in page mounted in its settings section");
+				console.info("[dsh-subscription-oauth] subscription sign-in page mounted in its settings section");
 				return () => {
 					mounted.current = false;
 				};
@@ -294,7 +294,7 @@ window.__ModuleLoader__.load({
 					attempts += 1;
 					if (attempts >= CONNECT_ATTEMPTS) {
 						setRemote("missing");
-						console.warn("[dsh-codex-oauth] the subscriptionAuth Remote namespace never appeared");
+						console.warn("[dsh-subscription-oauth] the subscriptionAuth Remote namespace never appeared");
 						return;
 					}
 					timer = setTimeout(tick, CONNECT_MS);
@@ -788,10 +788,10 @@ window.__ModuleLoader__.load({
 		* a user cannot act on does not appear at all. Provider-specific copy lives in
 		* `PROVIDER_UI`, which points at keys in these tables.
 		*
-		* @module dsh-codex-oauth/client/locales
+		* @module dsh-subscription-oauth/client/locales
 		*/
 		/** The locale namespace this plugin registers its dictionaries under. */
-		const NS = "codex-oauth";
+		const NS = "subscription-oauth";
 		const zh = {
 			nav: "订阅登录",
 			heading: "订阅登录",
@@ -836,7 +836,7 @@ window.__ModuleLoader__.load({
 			signOut: "退出登录",
 			checking: "正在读取登录状态…",
 			connecting: "正在连接 Harness…",
-			namespaceMissing: "连不上 Harness 的登录服务（subscriptionAuth）。插件已加载，但主进程没有把接口挂上——请把控制台里 [dsh-codex-oauth] 开头的日志发出来。",
+			namespaceMissing: "连不上 Harness 的登录服务（subscriptionAuth）。插件已加载，但主进程没有把接口挂上——请把控制台里 [dsh-subscription-oauth] 开头的日志发出来。",
 			working: "处理中…",
 			cancelled: "已取消登录，没有产生任何凭证。",
 			failed: "登录没有完成",
@@ -887,7 +887,7 @@ window.__ModuleLoader__.load({
 			signOut: "Sign out",
 			checking: "Reading sign-in state…",
 			connecting: "Connecting to Harness…",
-			namespaceMissing: "Cannot reach the Harness sign-in service (subscriptionAuth). The plugin loaded, but the host did not publish the interface — please share the console lines starting with [dsh-codex-oauth].",
+			namespaceMissing: "Cannot reach the Harness sign-in service (subscriptionAuth). The plugin loaded, but the host did not publish the interface — please share the console lines starting with [dsh-subscription-oauth].",
 			working: "Working…",
 			cancelled: "Sign-in cancelled. Nothing was stored.",
 			failed: "Sign-in did not finish",
@@ -908,7 +908,7 @@ window.__ModuleLoader__.load({
 		//#endregion
 		//#region src/client/index.ts
 		/**
-		* dsh-codex-oauth — browser entry.
+		* dsh-subscription-oauth — browser entry.
 		*
 		* ## The seat
 		*
@@ -953,12 +953,12 @@ window.__ModuleLoader__.load({
 		* shape. The breadcrumbs below exist for the same reason: they make the console
 		* answer "did this bundle even run".
 		*
-		* @module dsh-codex-oauth/client
+		* @module dsh-subscription-oauth/client
 		*/
 		/** This plugin's own name. Also the prefix of every line this file logs. */
-		const name = "codex-oauth";
+		const name = "subscription-oauth";
 		/** Prefix for the breadcrumbs; grepping the console for it finds all of them. */
-		const TAG = "[dsh-codex-oauth]";
+		const TAG = "[dsh-subscription-oauth]";
 		const inject = [
 			"slots",
 			"locale",

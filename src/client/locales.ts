@@ -6,11 +6,11 @@
  * a user cannot act on does not appear at all. Provider-specific copy lives in
  * `PROVIDER_UI`, which points at keys in these tables.
  *
- * @module dsh-codex-oauth/client/locales
+ * @module dsh-subscription-oauth/client/locales
  */
 
 /** The locale namespace this plugin registers its dictionaries under. */
-export const NS = 'codex-oauth'
+export const NS = 'subscription-oauth'
 
 export const zh = {
   nav: '订阅登录',
@@ -62,7 +62,7 @@ export const zh = {
 
   checking: '正在读取登录状态…',
   connecting: '正在连接 Harness…',
-  namespaceMissing: '连不上 Harness 的登录服务（subscriptionAuth）。插件已加载，但主进程没有把接口挂上——请把控制台里 [dsh-codex-oauth] 开头的日志发出来。',
+  namespaceMissing: '连不上 Harness 的登录服务（subscriptionAuth）。插件已加载，但主进程没有把接口挂上——请把控制台里 [dsh-subscription-oauth] 开头的日志发出来。',
   working: '处理中…',
 
   cancelled: '已取消登录，没有产生任何凭证。',
@@ -122,7 +122,7 @@ export const en = {
 
   checking: 'Reading sign-in state…',
   connecting: 'Connecting to Harness…',
-  namespaceMissing: 'Cannot reach the Harness sign-in service (subscriptionAuth). The plugin loaded, but the host did not publish the interface — please share the console lines starting with [dsh-codex-oauth].',
+  namespaceMissing: 'Cannot reach the Harness sign-in service (subscriptionAuth). The plugin loaded, but the host did not publish the interface — please share the console lines starting with [dsh-subscription-oauth].',
   working: 'Working…',
 
   cancelled: 'Sign-in cancelled. Nothing was stored.',

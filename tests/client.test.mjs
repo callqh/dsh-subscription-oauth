@@ -131,9 +131,9 @@ function makeContext() {
 test('the bundle registers under its own id and exports a plugin face', async () => {
   const { registration, face, required } = await loadFace()
   assert.equal(Array.isArray(required) && required.length > 0, true, 'the bundle published no required-primitive list')
-  assert.equal(registration.id, 'dsh-codex-oauth')
+  assert.equal(registration.id, 'dsh-subscription-oauth')
   assert.equal(typeof face.apply, 'function')
-  assert.equal(face.name, 'codex-oauth')
+  assert.equal(face.name, 'subscription-oauth')
   assert.deepEqual(face.inject, ['slots', 'locale', 'remote'])
   assert.equal(required.includes('Tag'), true)
 })
@@ -142,7 +142,7 @@ test('the mounted contribution declares the five host methods with provider argu
   const { face } = await loadFace()
   const { ctx, record } = makeContext()
   face.apply(ctx)
-  assert.equal(record.mounted.package, 'dsh-codex-oauth')
+  assert.equal(record.mounted.package, 'dsh-subscription-oauth')
   assert.deepEqual(record.mounted.descriptors.map((descriptor) => descriptor.method), [
     'status', 'signIn', 'answer', 'cancel', 'signOut',
   ])
@@ -194,7 +194,7 @@ test('the page takes its own settings section', async () => {
   assert.equal(registered.options.name, 'settings.section')
   assert.equal(registered.options.id, 'subscription-oauth')
   assert.equal(typeof registered.options.order, 'number')
-  assert.equal(registered.options.locale, 'codex-oauth')
+  assert.equal(registered.options.locale, 'subscription-oauth')
   assert.equal(typeof registered.options.label, 'function')
   assert.equal(typeof registered.options.inject, 'function')
 })
@@ -238,6 +238,6 @@ test('the committed bundle is the one the build produces', async () => {
   // asserting; here the shape is asserted so a hand-edited bundle is caught.
   const bundle = await readFile(BUNDLE, 'utf8')
   assert.match(bundle, /^window\.__ModuleLoader__\.load\(/)
-  assert.match(bundle, /id: "dsh-codex-oauth"/)
+  assert.match(bundle, /id: "dsh-subscription-oauth"/)
   assert.match(bundle, /exports\.apply = apply/)
 })

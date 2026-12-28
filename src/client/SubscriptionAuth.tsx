@@ -18,7 +18,7 @@
  * mount rather than at runtime, which is a worse trade for a flow whose whole
  * interactive window is a couple of minutes.
  *
- * @module dsh-codex-oauth/client/SubscriptionAuth
+ * @module dsh-subscription-oauth/client/SubscriptionAuth
  */
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
 import {
@@ -90,7 +90,7 @@ export function SubscriptionAuth({ getApi, t }: SubscriptionAuthProps): ReactEle
     // ledger, so reaching this line means registration landed AND the settings
     // page selected it. Paired with the entry's own breadcrumb, it separates
     // "never registered" from "registered but never selected".
-    console.info('[dsh-codex-oauth] subscription sign-in page mounted in its settings section')
+    console.info('[dsh-subscription-oauth] subscription sign-in page mounted in its settings section')
     return () => {
       mounted.current = false
     }
@@ -112,7 +112,7 @@ export function SubscriptionAuth({ getApi, t }: SubscriptionAuthProps): ReactEle
       attempts += 1
       if (attempts >= CONNECT_ATTEMPTS) {
         setRemote('missing')
-        console.warn('[dsh-codex-oauth] the subscriptionAuth Remote namespace never appeared')
+        console.warn('[dsh-subscription-oauth] the subscriptionAuth Remote namespace never appeared')
         return
       }
       timer = setTimeout(tick, CONNECT_MS)

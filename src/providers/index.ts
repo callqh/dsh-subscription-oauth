@@ -4,7 +4,7 @@
  * Adding a provider is meant to be one adapter file plus one entry here: the
  * service, route probe and settings card are provider-agnostic.
  *
- * @module dsh-codex-oauth/providers
+ * @module dsh-subscription-oauth/providers
  */
 import { CLAUDE_PROVIDER } from './claude.ts'
 import { CODEX_PROVIDER } from './codex.ts'

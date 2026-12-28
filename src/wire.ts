@@ -7,7 +7,7 @@
  * `src/client/api.ts` consumes them, so a change here is a change to the
  * contract between them.
  *
- * @module dsh-codex-oauth/wire
+ * @module dsh-subscription-oauth/wire
  */
 
 /**

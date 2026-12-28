@@ -1,81 +1,57 @@
 # Install and usage
 
-Step-by-step setup for **dsh-codex-oauth**. The [README](README.en.md) explains
-what the plugin is and how it works; this file is only about getting it running.
+This document describes installation, configuration, usage, and removal of **dsh-subscription-oauth**. For the design and architecture, see [README](README.en.md).
 
-**Most people should start with the prompt below.** Hand it to your Harness
-agent and it will do the whole thing. The walkthrough underneath is the same
-procedure written out.
+## Give this to an AI agent
 
-- [Give this to your AI agent](#give-this-to-your-ai-agent)
-- [What you need](#what-you-need)
-- [1. Find your profile](#1-find-your-profile)
-- [2. Declare the routes](#2-declare-the-routes)
-- [3. Install the plugin](#3-install-the-plugin)
-- [4. Restart](#4-restart)
-- [5. Check the page](#5-check-the-page)
-- [6. Sign in](#6-sign-in)
-- [7. Use the models](#7-use-the-models)
-- [Uninstall](#uninstall)
-- [Troubleshooting](#troubleshooting)
-
-## Give this to your AI agent
-
-Everything below is mechanical. Paste this into your Harness agent and let it do
-the work:
+Give the following to an agent inside Harness; it can complete installation and verification:
 
 ```text
-Install and set up the DeepSeek Harness plugin at
-https://github.com/callqh/dsh-codex-oauth for the profile I am running,
+Install and configure the DeepSeek Harness plugin at
+https://github.com/callqh/dsh-subscription-oauth for the profile I am using,
 then verify it. Read INSTALL.en.md in that repository first.
 
-Ground rules:
-- Work only on my profile under ~/.dsh/profiles/. Do not touch any other profile.
+Constraints:
+- Touch only my current profile under ~/.dsh/profiles/; do not modify other profiles.
 - Before editing that profile's cordis.patch.yml or package.json, copy it to
   <same name>.bak-<epoch-ms> and tell me you did.
 - The openai-codex and anthropic routes must stay KEYLESS:
   providers: { "openai-codex": {}, "anthropic": {} }.
-  Never add apiKeyEnv to them — that swaps the subscription auth for an API key
-  and breaks the sign-in.
-- If my profile is `desktop`, the dsh CLI refuses to manage it. Install through
-  the in-app plugin manager instead of editing files by hand.
-- Do not restart Harness yourself. Tell me when to, and stop there.
-- Do not add, remove, or upgrade anything else.
+  Never add apiKeyEnv; that would replace subscription auth with an API key.
+- If my profile is `desktop`, the dsh CLI refuses to manage it; use the in-app
+  plugin manager instead of editing files by hand.
+- Do not restart Harness automatically. Tell me when a restart is needed.
+- Do not add, remove, or upgrade other dependencies.
 
-When you are done, report:
-1. which profile and which Harness version you found;
-2. whether the routes were already declared, and exactly what you changed;
-3. how you installed the plugin, with the exact command or action;
-4. what I should see in Settings -> Subscriptions;
-5. anything that failed, quoted verbatim.
+Report:
+1. the current profile and Harness version;
+2. whether the routes already existed, and exactly what changed;
+3. how the plugin was installed, with command or action;
+4. what I should see under Settings -> Subscriptions;
+5. any failure, quoted verbatim.
 ```
 
-## What you need
+## Requirements
 
-- **DeepSeek Harness `0.4.0-rc.1`** — this is the runtime the current build was
-  verified against; the earlier `0.1.x` was built on the `0.2.x` line. Run
-  `dsh --version` or read the version in **Settings → General**.
-- A **ChatGPT Plus or Pro** subscription and/or a **Claude Pro / Max**
-  subscription.
-- Write access to your DSH home (`~/.dsh` by default, or `$DSH_HOME`).
+- **DeepSeek Harness `0.4.0-rc.1`** (current verified version).
+- A **ChatGPT Plus / Pro** and/or **Claude Pro / Max** subscription.
+- Write access to the DSH home directory (`~/.dsh` by default, or `$DSH_HOME`).
 
-## Host dependencies
+## Host dependencies and build artifacts
 
-This plugin installs no DSH service packages and runs no install-time build. It ships built artifacts and uses host-provided services at runtime. Both `hoisted` and `isolated` work. When upgrading an old installation, use the original installation route to update and reinstall profile dependencies, pruning unused old transitive DSH packages, then restart manually. Preserve packages explicitly required by other plugins. Do not grant incompatible-version exemptions as a workaround.
+The plugin installs no DSH service packages and runs no install-time build. `lib/` and `client/client.js` are committed and use host-provided services at runtime. Both `hoisted` and `isolated` layouts are supported.
+
+When updating from an older version, update through the original installation route and reinstall profile dependencies to prune unused transitive packages; do not remove packages explicitly required by other plugins. On Desktop, update through the in-app plugin manager and restart manually.
 
 ## 1. Find your profile
 
-A profile is a directory under `~/.dsh/profiles/`. Which one you are using
-decides how the plugin gets installed.
+Profiles live under `~/.dsh/profiles/`. The profile and installation route depend on how Harness is running:
 
-| Where you are running | Profile | Install route |
+| Runtime | Profile | Installation route |
 |---|---|---|
-| The Desktop app (Electron) | `desktop` | the in-app plugin manager |
-| `dsh web` from a terminal | `web` (or whatever you passed to `--profile`) | the CLI |
-| `dsh headless …` | same | the CLI |
-
-Not sure? The Desktop app always uses `desktop`. From a terminal, the profile is
-the name after `--profile`, and `dsh` with no flag boots `web`.
+| Desktop app (Electron) | `desktop` | in-app plugin manager |
+| Terminal `dsh web` | `web` (or the name passed to `--profile`) | CLI |
+| `dsh headless …` | same | CLI |
 
 ```sh
 ls ~/.dsh/profiles/
@@ -83,8 +59,7 @@ ls ~/.dsh/profiles/
 
 ## 2. Declare the routes
 
-Add this to your profile's `cordis.patch.yml`
-(`~/.dsh/profiles/<profile>/cordis.patch.yml`):
+Add the following to `~/.dsh/profiles/<profile>/cordis.patch.yml`:
 
 ```yaml
 - id: llm-pi-ai
@@ -95,85 +70,60 @@ Add this to your profile's `cordis.patch.yml`
       anthropic: {}
 ```
 
-Add only the one you plan to sign in to if you prefer. If a `providers:` mapping
-already exists (for example an `anthropic` model list), add the missing provider
-under it — do not create a second `- id: llm-pi-ai` entry and do not remove the
-existing model configuration.
-
-**Back it up first** — a malformed patch file stops the profile from booting:
+- Add only the provider you plan to sign in to if you prefer.
+- If a `providers:` mapping already exists (for example an `anthropic` model list), add the missing provider under it; do not create a second `- id: llm-pi-ai` entry and do not remove the existing model configuration.
+- Back it up before editing:
 
 ```sh
 cp ~/.dsh/profiles/<profile>/cordis.patch.yml \
    ~/.dsh/profiles/<profile>/cordis.patch.yml.bak-$(date +%s)
 ```
 
-### Why the empty value matters
+### Why the value must be empty
 
-`{}` is a **keyless** route: it keeps the provider's own authentication, which
-is pi-ai's subscription OAuth — the grant the sign-in writes. `anthropic` also
-supports API keys, but leaving it empty is what routes it to Claude subscription
-sign-in.
+`{}` is a **keyless** route: it retains the provider's own authentication, which is pi-ai's subscription OAuth. `anthropic` also supports API keys; leaving the value empty is what routes it to Claude subscription sign-in.
 
-Adding an `apiKeyEnv` instead replaces that with an API key. The sign-in will
-still appear to work and the models will stop authenticating.
-
-Without the entry the Models page has no row for that provider, and `llm-pi-ai`
-never registers its adapter for the route, so a successful sign-in would leave
-you with a stored credential and nothing that uses it. The affected card says
-so, in those words, if it finds the route missing.
+Adding `apiKeyEnv` switches authentication to an API key: sign-in may still appear to succeed, but model requests will fail authentication. If the profile lacks the route, `llm-pi-ai` does not register an adapter for it; a successful sign-in would only store a credential that nothing uses. The affected card reports the missing route.
 
 ## 3. Install the plugin
 
-Both build outputs (`lib/` and `client/client.js`) are committed to the
-repository, so **there is no build step and nothing to approve at install time**.
+The `desktop` profile is managed exclusively by the application; its CLI refuses management:
 
-### Desktop → the plugin manager
-
-The Desktop app owns the `desktop` profile and its CLI refuses to manage it:
-
-```
-$ dsh plugin --profile desktop add dsh-codex-oauth
+```text
+$ dsh plugin --profile desktop add dsh-subscription-oauth
 error: profile "desktop" is managed exclusively by the Electron application
 ```
 
-Open **Settings → Built-in plugins** (or the Plugins entry in the sidebar) and
-install from the repository URL or a local checkout. Then continue to
-[step 4](#4-restart).
+On Desktop, open **Settings → Built-in plugins** (or the Plugins entry in the sidebar) and install from the repository URL or a local directory.
 
-### CLI-managed profiles → `dsh plugin add`
-
-`dsh plugin` is a passthrough to `pnpm` inside the profile, so it takes the same
-specifiers:
+For CLI-managed profiles:
 
 ```sh
 # from GitHub
-dsh plugin --profile web add github:callqh/dsh-codex-oauth
+dsh plugin --profile web add github:callqh/dsh-subscription-oauth
 
 # from npm
-dsh plugin --profile web add dsh-codex-oauth
+dsh plugin --profile web add dsh-subscription-oauth
 ```
 
-### By hand
-
-If neither route is available, a profile is just a directory with a
-`package.json`:
+Manual installation (a profile is a directory with a `package.json`):
 
 ```sh
 cd ~/.dsh/profiles/<profile>
 cp package.json package.json.bak-$(date +%s)
 ```
 
-Add `"dsh-codex-oauth"` to `dsh.profile.bundles`, and the dependency:
+Add `"dsh-subscription-oauth"` to `dsh.profile.bundles` and declare the dependency:
 
 ```jsonc
 {
   "dsh": {
     "profile": {
-      "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "dsh-codex-oauth"]
+      "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "dsh-subscription-oauth"]
     }
   },
   "dependencies": {
-    "dsh-codex-oauth": "github:callqh/dsh-codex-oauth"
+    "dsh-subscription-oauth": "github:callqh/dsh-subscription-oauth"
   }
 }
 ```
@@ -184,104 +134,89 @@ pnpm install
 
 ## 4. Restart
 
-A profile's bundle list is composed **at process start**, so the plugin is not
-loaded until Harness restarts. Quit and reopen — for the Desktop app that means
-quitting the application, not reloading the window.
+A profile's bundle list is composed at process start. Quit and reopen the entire application (not just the window) for the plugin to load.
 
-## 5. Check the page
+## 5. Check the settings page
 
-Open **Settings → Subscriptions**. You should see two cards, OpenAI Codex and
-Claude:
+Open **Settings → Subscriptions**. You should see two cards, OpenAI Codex and Claude:
 
-![Subscriptions, not signed in](assets/screenshot-settings.png)
+![Sign-in and model-request architecture](assets/auth-flow.en.svg)
 
-"The Codex / Claude route is not declared yet" instead means step 2 did not take
-effect — the affected card says what to add. Any other red text names what is
-missing. See [Troubleshooting](#troubleshooting).
-
-> Updating from 0.1.x renames the sidebar entry from **Codex sign-in** to
-> **Subscriptions**; the Codex card is still there.
+- If a card displays "The Codex / Claude route is not declared yet", check step 2.
+- If it displays "This Harness build registered no sign-in flow for …", check that `llm-pi-ai` loads and the Harness version is supported.
+- Other messages name the missing piece; see [Troubleshooting](#troubleshooting).
 
 ## 6. Sign in
 
 ### OpenAI Codex
 
-Press **Sign in with ChatGPT**. The flow asks which method you want:
+Select **Sign in with ChatGPT**, then choose a login method:
 
-- **Browser login (default)**: the authorization page opens in a new tab, and
-  the callback is caught on the host at `127.0.0.1:1455`. Complete the login
-  there; the card flips to signed in within about a second, with no page
-  refresh. While it waits, the card also offers a link and a **Copy link**
-  button.
-- **Device code login**: choose it if the browser is on another machine. The
-  card shows a `XXXX-XXXX` code and the address to enter it on, with a copy
-  button. This method needs **"Enable device code authorization for Codex"**
-  turned on in ChatGPT → Settings → Account security & login.
+- **Browser login (default)**: the authorization page opens in a new tab and the callback is received on `127.0.0.1:1455`. The card flips to signed in about a second after completion, without a refresh.
+- **Device code login**: for a browser on another machine. The card shows a `XXXX-XXXX` code and a copyable address. Enable **"Enable device code authorization for Codex"** in ChatGPT → Settings → Account security & login first.
 
-Signed in, the card shows a masked **Account**, your **Plan** and the **Valid
-until** expiry; the full account id never leaves the host.
+Signed in, the card shows the masked account, plan, and expiry.
 
 ### Claude
 
-Press **Sign in with Claude**. The flow asks which method you want:
+Select **Sign in with Claude**, then choose a login method:
 
-- **Browser login (default)**: the authorization page opens in a new tab and a
-  local callback on the host catches the redirect automatically.
-- **Copy code login**: complete the login in Anthropic's page and paste the
-  code it shows back into the card.
+- **Browser login (default)**: the authorization page opens in a new tab and a local callback completes the flow.
+- **Copy code login**: complete sign-in on Anthropic's page and paste the code back into the card.
 
-Claude's OAuth access token is opaque, so the card shows only **Valid until**;
-there are no account or plan rows to show. **Sign out** deletes only that
-provider's credential and leaves the other card alone.
+Claude's OAuth access token is opaque and contains no account or plan claims, so the card shows only the expiry.
+
+**Sign out** deletes only that provider's credential and leaves the other card untouched.
 
 ## 7. Use the models
 
-Pick a model whose provider is `openai-codex` or `anthropic` in the model
-picker. With the route declared and the credential stored, just send a message;
-nothing per-session is needed.
+Choose a model for the matching provider in the model picker:
+
+- Codex: `openai-codex`
+- Claude: `anthropic`
+
+With the route declared and the credential stored, send messages normally; no per-session configuration is required.
+
+## Migrating from dsh-codex-oauth
+
+Starting with `0.3.0`, the package name and plugin id are `dsh-subscription-oauth`. To migrate from `dsh-codex-oauth`:
+
+1. Sign out if desired (credentials live under `llm-pi-ai/*` and remain valid after migration).
+2. In the profile's `package.json`, replace `dsh-codex-oauth` with `dsh-subscription-oauth` in `dsh.profile.bundles` and `dependencies`; use `github:callqh/dsh-subscription-oauth` as the source.
+3. Run `pnpm install` again.
+4. Restart Harness.
+
+Do not keep both the old and new packages installed simultaneously; duplicate `subscriptionAuth` services or bundle entries may result.
 
 ## Uninstall
 
-1. Press **Sign out** on each card whose credential you want gone;
-2. Remove `dsh-codex-oauth` from the profile's `dsh.profile.bundles` and
-   `dependencies` (or uninstall it with the plugin manager), then run
-   `pnpm install`;
-3. Restart.
+1. Press **Sign out** on each card you want to clear;
+2. Remove `dsh-subscription-oauth` from the profile's `dsh.profile.bundles` and `dependencies` (or uninstall via the plugin manager), then run `pnpm install`;
+3. Restart Harness.
 
-Nothing else is written: no configuration outside the profile, no files in the
-workspace.
+The plugin writes no configuration outside the profile and creates no files in the workspace.
 
 ## Troubleshooting
 
-The page never goes blank, and never fails silently.
-
-| Display | Meaning | What to do |
+| Symptom | Cause | Action |
 |---|---|---|
-| "Connecting to Harness…" | The host interface has not been published yet | Wait; it gives up and reports after ~2s |
-| "Cannot reach the Harness sign-in service (subscriptionAuth)" | The client bundle loaded but the host refused its Remote contribution | Check the browser console lines starting with `[dsh-codex-oauth]` |
-| "ui-primitives module is missing …" | The host renamed a UI primitive | Report it with your Harness version |
-| "The Codex / Claude route is not declared yet" | Step 2 is missing | Add the route the card names, then restart |
-| "This Harness build registered no sign-in flow for …" | `llm-pi-ai` is not mounted or its catalog lacks that provider | Confirm `llm-pi-ai` loads and the host version is supported |
+| "Connecting to Harness…" | Host interface not published yet | Wait; it reports an error after about two seconds |
+| "Cannot reach the Harness sign-in service (subscriptionAuth)" | The bundle loaded but the host did not publish the Remote contribution | Check browser console lines starting with `[dsh-subscription-oauth]` |
+| "ui-primitives module is missing …" | The host renamed a UI primitive | Report with the Harness version |
+| "The Codex / Claude route is not declared yet" | Step 2 route is missing | Add the route shown on the card and restart |
+| "This Harness build registered no sign-in flow for …" | `llm-pi-ai` is not mounted or the catalog lacks that provider | Check `llm-pi-ai` and the Harness version |
 
-Client breadcrumbs are logged under a `[dsh-codex-oauth]` prefix; the last line
-says how far it got:
+Browser console logs are prefixed with `[dsh-subscription-oauth]`:
 
+```text
+[dsh-subscription-oauth] client apply
+[dsh-subscription-oauth] Remote namespace "subscriptionAuth" mounted
+[dsh-subscription-oauth] slot "settings.section" is declared; adding the subscription-oauth section
+[dsh-subscription-oauth] subscription sign-in page mounted in its settings section
 ```
-[dsh-codex-oauth] client apply
-[dsh-codex-oauth] Remote namespace "subscriptionAuth" mounted
-[dsh-codex-oauth] slot "settings.section" is declared; adding the subscription-oauth section
-[dsh-codex-oauth] subscription sign-in page mounted in its settings section
-```
 
-A card that throws while rendering or fetching is caught by its own error
-boundary and the other card keeps working.
+A render or request failure in one card is isolated by its error boundary and does not affect the other card.
 
-### Harness will not start after installing
+### Harness does not start after installation
 
-A bundle that fails to import in `dsh.profile.bundles` fails the whole boot.
-The recovery dialog's "disable third-party plugins and restore the profile
-patch" is the way out. To fix it by hand: remove `"dsh-codex-oauth"` from
-`dsh.profile.bundles` in the profile's `package.json` (leaving the
-`dependencies` entry is harmless) and restart.
-
-The `*.bak-<timestamp>` backup from step 2 is for exactly this case.
+A bundle that fails to import in `dsh.profile.bundles` prevents the whole application from starting. Use the recovery dialog's "disable third-party plugins and restore the profile patch", or manually remove `"dsh-subscription-oauth"` from `dsh.profile.bundles` in `package.json` and restart. The `*.bak-<timestamp>` backup from step 2 can restore the configuration.

@@ -22,12 +22,12 @@ test('packed plugin installs without host packages or build scripts in either la
         await mkdir(profile)
         await writeFile(join(profile, 'package.json'), JSON.stringify({
           private: true,
-          dependencies: { 'dsh-codex-oauth': `file:${archive}` },
+          dependencies: { 'dsh-subscription-oauth': `file:${archive}` },
         }))
         await writeFile(join(profile, 'pnpm-workspace.yaml'), `packages:\n  - .\nnodeLinker: ${layout}\nautoInstallPeers: ${peers}\n`)
         execFileSync('pnpm', ['install', '--offline', '--ignore-scripts'], { cwd: profile, stdio: 'pipe' })
         const modules = join(profile, 'node_modules')
-        const installed = join(modules, 'dsh-codex-oauth')
+        const installed = join(modules, 'dsh-subscription-oauth')
         const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'))
         for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
           assert.deepEqual(Object.keys(manifest[field] ?? {}), [], `${layout}/${peers}: ${field}`)

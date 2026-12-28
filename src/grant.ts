@@ -8,7 +8,7 @@
  * Provider-specific facts (Codex's JWT claims, Claude's opaque token) live in
  * `src/providers/` and are built from the helpers here.
  *
- * @module dsh-codex-oauth/grant
+ * @module dsh-subscription-oauth/grant
  */
 import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
 

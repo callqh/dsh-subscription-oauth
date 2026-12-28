@@ -26,7 +26,7 @@
  *   refreshes inside the credential store's `modify()`, which is also what
  *   makes two Harness processes sharing one refresh token safe.
  *
- * @module dsh-codex-oauth/service
+ * @module dsh-subscription-oauth/service
  */
 import { AuthorizationDeclinedError, type AuthorizationService } from '@deepseek-ai/dsh-authorization'
 import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'

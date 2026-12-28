@@ -1,5 +1,5 @@
 /**
- * dsh-codex-oauth — host entry.
+ * dsh-subscription-oauth — host entry.
  *
  * The plugin is the Service class itself, which is what `ctx.authorization`
  * needs to be driven from a browser: constructing it registers
@@ -15,7 +15,7 @@
  * entry that never activates — and on a profile bundle, an entry that never
  * activates fails the whole application boot.
  *
- * @module dsh-codex-oauth
+ * @module dsh-subscription-oauth
  */
 export { SubscriptionAuthService, SubscriptionAuthService as default } from './service.ts'
 export type {
@@ -29,4 +29,4 @@ export type {
 } from './wire.ts'
 
 /** This plugin's own name. */
-export const name = 'codex-oauth'
+export const name = 'subscription-oauth'

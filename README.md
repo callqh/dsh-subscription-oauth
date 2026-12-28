@@ -1,125 +1,215 @@
-# dsh-codex-oauth
+# dsh-subscription-oauth
 
-**在 DeepSeek Harness 里用订阅登录 OpenAI Codex 和 Claude。**
+**DeepSeek Harness 插件：使用 ChatGPT Plus / Pro 订阅登录 OpenAI Codex，或使用 Claude Pro / Max 订阅登录 Claude。**
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.4.0--rc.1-4B6EF5)](https://github.com/deepseek-ai/deepseek-harness)
 
 [English](README.en.md) | 中文
 
-Harness 其实已经把订阅登录该有的都带上了：OAuth 流程、token 刷新、凭证存储、连供应商接口的传输层。pi-ai 的目录里有 `openai-codex` 和 `anthropic` 两个供应商，`llm-pi-ai` 也为它们各自注册了 authorization flow——但没有任何地方去调用它们。
+## 概述
 
-这个插件就是那个入口：在设置里给出一页「订阅登录」，Codex 和 Claude 各一张卡片。它不实现 OAuth，不存 token，也不管刷新。
+DeepSeek Harness 已内置订阅登录所需的协议与基础设施：`llm-pi-ai` 为 `openai-codex` 和 `anthropic` 两个供应商注册了 OAuth authorization flow，pi-ai 负责具体授权流程、token 刷新与凭证存储。Harness 缺少的是面向用户的调用入口。
 
-> 包名和插件 id 仍是 `dsh-codex-oauth`，从 0.1.x 更新不需要重装或改配置；设置里的入口已从「Codex 登录」改为「订阅登录」。
+本插件提供 **设置 → 订阅登录** 页面，作为这些授权流程的发起端与展示层：
 
-## 交给 AI 装
+- 发起和取消登录，并转达授权 URL、设备码、选择项和文本输入等交互；
+- 读取并展示脱敏后的登录状态（账号、套餐、有效期）；
+- 退出登录时删除对应供应商的凭证记录。
 
-把下面这段丢给 Harness 里的 agent：
+本插件**不实现 OAuth 协议，不保存或刷新 token**。凭证写入、token 刷新和模型请求的认证仍由 Harness 与 pi-ai 完成。
 
-```text
-请为我现在使用的 profile 安装这个 DeepSeek Harness 插件：
-https://github.com/callqh/dsh-codex-oauth
-装完做验证。确切步骤在那个仓库的 INSTALL.md 里。
+## 功能
 
-硬性要求：
-- 只动 ~/.dsh/profiles/ 下我正在用的那一个 profile，改任何文件前先备份。
-- openai-codex 和 anthropic 路由必须保持 KEYLESS：
-  providers: { "openai-codex": {}, "anthropic": {} }。
-  绝对不要加 apiKeyEnv —— 那会把订阅认证换成 API Key。
-- 如果我的 profile 是 `desktop`，dsh CLI 拒绝管理它，请用应用内的插件管理器。
-- 不要自己重启 Harness，告诉我什么时候重启。
+- **统一的设置入口**：在设置侧栏新增「订阅登录」页面，包含 OpenAI Codex 与 Claude 两张卡片。
+- **Codex 订阅登录**：支持浏览器登录与设备码登录，展示脱敏账号、套餐和 token 有效期。
+- **Claude 订阅登录**：支持浏览器登录与复制代码登录；由于 Anthropic 的 OAuth access token 为不透明令牌，仅展示有效期。
+- **独立状态**：每个 provider 拥有独立的登录流程、轮询、错误边界和凭证键，一个 provider 的登录或失败不会影响另一个。
+- **最小权限**：宿主侧仅使用 `ctx.authorization`、`ctx.credentials` 和 `ctx.settings`，浏览器端不接触完整 token。
+- **Provider 适配层**：供应商差异隔离在 `src/providers/`，通用服务与界面按 provider id 复用。
 
-做完汇报：你找到的 profile 与版本、你改了什么、怎么装的、我应该在
-「设置 -> 订阅登录」里看到什么，以及任何失败的原文错误信息。
-```
+## 架构
 
-想自己动手、或者要核对它干了什么，完整步骤在 **[INSTALL.md](INSTALL.md)**。
+![登录与模型请求路径架构图](assets/auth-flow.zh.svg)
+
+图中实线表示登录与状态读取路径；虚线表示模型请求路径。模型请求由 `llm-pi-ai` 直接使用 `ctx.credentials` 中已保存的凭证，不经过本插件。
+
+| Provider | pi-ai provider id | 登录方式 | 凭证记录 |
+|---|---|---|---|
+| OpenAI Codex | `openai-codex` | 浏览器登录 / 设备码 | `llm-pi-ai/openai-codex` |
+| Claude | `anthropic` | 浏览器登录 / 复制代码 | `llm-pi-ai/anthropic` |
+
+## 环境要求
+
+- **DeepSeek Harness `0.4.0-rc.1`**（当前验证版本；`0.2.x` 曾用于 `0.1.x` 的早期验证）。
+- **ChatGPT Plus / Pro** 或 **Claude Pro / Max** 订阅，至少一个。
+- 对 DSH home 的写权限（默认 `~/.dsh`，或 `$DSH_HOME`）。
 
 ## 安装
 
-**1. 声明路由。** 在 `~/.dsh/profiles/<profile>/cordis.patch.yml` 里加：
+### 通过 AI Agent 安装
 
-```yaml
-- id: llm-pi-ai
-  name: "@deepseek-ai/dsh-llm-pi-ai"
-  config:
-    providers:
-      openai-codex: {}
-      anthropic: {}
+将以下内容交给 Harness 中的 agent，可完成安装与验证：
+
+```text
+请为我现在使用的 profile 安装这个 DeepSeek Harness 插件：
+https://github.com/callqh/dsh-subscription-oauth
+完成后进行验证，步骤以仓库中的 INSTALL.md 为准。
+
+约束：
+- 只修改 ~/.dsh/profiles/ 下当前正在使用的 profile，修改任何文件前先备份。
+- openai-codex 和 anthropic 路由必须保持 KEYLESS：
+  providers: { "openai-codex": {}, "anthropic": {} }。
+  不要添加 apiKeyEnv，否则订阅认证会被替换为 API Key。
+- 如果当前 profile 为 desktop，dsh CLI 不会管理它，请使用应用内插件管理器。
+- 不要自动重启 Harness，完成后告知何时需要重启。
+
+完成后汇报：找到的 profile 与版本、所做改动、安装方式、在「设置 -> 订阅登录」中应看到的内容，以及任何失败信息。
 ```
 
-只登录其中一个，就只加那一行；已有的 `anthropic` 模型列表请保留，只补缺少的供应商。值必须是空的。空值才会保留供应商自己的认证方式，也就是对应的订阅 OAuth。这里写上 `apiKeyEnv`，认证就变成 API Key 了，订阅登录随即失效。
+### 手动安装
 
-**2. 装插件。** 桌面端用应用内的插件管理器——CLI 不管理那个 profile。其它情况：
+1. **声明 keyless 路由。** 在 `~/.dsh/profiles/<profile>/cordis.patch.yml` 中配置：
 
-```sh
-dsh plugin --profile web add github:callqh/dsh-codex-oauth
-```
+   ```yaml
+   - id: llm-pi-ai
+     name: "@deepseek-ai/dsh-llm-pi-ai"
+     config:
+       providers:
+         openai-codex: {}
+         anthropic: {}
+   ```
 
-**3. 重启。** profile 的 bundle 列表是启动时组装的，不重启不会加载。
+   仅登录其中一个 provider 时，可只添加对应项。已有 `anthropic` 模型列表时，请保留原配置并补充缺少的 provider。值必须为空对象，以保留供应商自身认证方式；写入 `apiKeyEnv` 会切换到 API Key 认证。
 
-## 用法
+2. **安装插件。**
+
+   ```sh
+   dsh plugin --profile web add github:callqh/dsh-subscription-oauth
+   ```
+
+   桌面端使用应用内插件管理器（CLI 不管理 `desktop` profile）。
+
+3. **重启 Harness。** profile 的 bundle 列表在进程启动时组装。
+
+完整步骤、权限说明与排错见 **[INSTALL.md](INSTALL.md)**。
+
+## 使用
 
 打开 **设置 → 订阅登录**。
 
-![订阅登录，未登录状态](assets/screenshot-settings.png)
+### OpenAI Codex
 
-页面里有 **OpenAI Codex** 和 **Claude** 两张卡片，各自独立登录、独立退出：
+1. 点击「使用 ChatGPT 账号登录」。
+2. 选择登录方式：
+   - **浏览器登录（默认）**：授权页在新标签页打开，回调由 `127.0.0.1:1455` 接收。
+   - **设备码登录**：适用于浏览器位于其他机器的情况；需要在 ChatGPT 账户设置中启用 Codex 设备代码授权。
+3. 登录完成后，卡片展示脱敏账号、套餐和 token 有效期，无需刷新页面。
 
-- **Codex**：点「使用 ChatGPT 账号登录」，选**浏览器登录**（默认，回调落到 `127.0.0.1:1455`）或**设备码**（浏览器不在这台机器上时用）。
-- **Claude**：点「使用 Claude 账号登录」，选**浏览器登录**（默认，回调自动落到本机）或**复制代码登录**（把 Anthropic 给出的代码粘贴回来）。
+### Claude
 
-登录后，Codex 卡片显示脱敏账号、套餐和 token 有效期；Claude 的 access token 是不透明令牌，没有账号与套餐声明，所以只显示有效期。两张卡片都不用刷新页面就会切到已登录；退出登录只删除对应供应商的凭证。
+1. 点击「使用 Claude 账号登录」。
+2. 选择登录方式：
+   - **浏览器登录（默认）**：授权页在新标签页打开，本机回调自动完成。
+   - **复制代码登录**：在 Anthropic 完成登录后，将页面给出的代码粘贴回卡片。
+3. 登录完成后，卡片展示 token 有效期。
 
-## 验证到什么程度
+「退出登录」仅删除当前卡片的凭证记录，不影响另一个 provider。
 
-- `npm test` —— 56 个用例，含安装包回归验证。
-- `npm run stage-verify -- --browser` —— 在一个一次性 profile 里跑 45 项检查，驱动 Codex 和 Claude 的真实 flow：首问方法选择、授权 URL 通知、后续输入提示、本地回调端口、取消与释放；并用真实浏览器渲染两张卡片。
-- 本机曾完成过一次真实的 ChatGPT 授权，卡片能把那份凭证读回来。**Claude 的真实授权尚未在本机完成**，目前验证到发起、交互和取消；**也还没向 Claude 或 Codex 模型发过真实请求**。如果你正好卡在这里，欢迎开 issue。
+## 从 dsh-codex-oauth 迁移
 
-细节见 [VERIFICATION.md](VERIFICATION.md)。
+自 `0.3.0` 起，仓库、npm 包名与插件 id 统一为 **`dsh-subscription-oauth`**。旧版本名称为 `dsh-codex-oauth`。
 
-## 出问题了
+如果你此前安装过 `dsh-codex-oauth`，请按以下步骤迁移：
 
-卡片和页面都不会白屏。每一条提示都对应一个明确的原因：
+1. 在 profile 的 `package.json` 中，将 `dsh.profile.bundles` 和 `dependencies` 里的 `dsh-codex-oauth` 替换为 `dsh-subscription-oauth`，依赖来源改为 `github:callqh/dsh-subscription-oauth`。
+2. 重新执行 `pnpm install`。
+3. 重启 Harness。设置侧栏中的入口为「订阅登录」。
 
-| 显示 | 含义 |
-|---|---|
-| 「正在连接 Harness…」 | 宿主接口还没发布，约 2 秒后会放弃并报错 |
-| 「连不上 Harness 的登录服务（subscriptionAuth）」 | bundle 加载了，但宿主拒绝了它的 Remote contribution |
-| 「Codex / Claude 路由尚未在配置里声明」 | 缺第 1 步——对应卡片会把要加的 YAML 说明打出来 |
-| 「当前的 Harness 版本没有为 Codex / Claude 注册登录入口」 | `llm-pi-ai` 未挂载，或目录里没有对应供应商 |
-| 「界面组件缺失 …」 | 宿主重命名了某个 UI primitive |
+GitHub 会对旧仓库 URL 提供重定向，但 profile 中应使用新包名与新仓库地址。已有凭证记录位于 `llm-pi-ai/*` 下，不需要迁移。
 
-真正的原因在浏览器控制台里，日志以 `[dsh-codex-oauth]` 开头，最后一条会告诉你它走到了哪一步。一张卡片渲染或请求失败不会影响另一张。
+## 验证
 
-如果装完 Harness 起不来：从 profile 的 `package.json` 里把 `"dsh-codex-oauth"` 从 `dsh.profile.bundles` 中删掉，然后重启。旧版本还可能因依赖覆盖内置服务而阻止启动，见下方升级说明。[INSTALL.md](INSTALL.md) 里有完整说明。
+本机验证环境为 DeepSeek Harness Desktop `0.4.0-rc.1`（macOS arm64）。详细记录见 [VERIFICATION.md](VERIFICATION.md)。
+
+- `npm run check`：宿主与客户端类型检查、构建、预检全部通过。
+- `npm test`：**56 / 56** 通过，覆盖凭证解析、宿主服务、Remote 描述符、真实 DOM 渲染与打包安装。
+- `stage-verify --browser`：在一次性 profile 中执行 **45 项**检查，全部通过，包括：
+  - Codex 与 Claude 的真实 authorization flow：方法选择、授权 URL、后续输入提示、本地回调端口、取消与释放；
+  - 真实浏览器中设置页注册、两张卡片渲染与导航入口；
+  - 安装包在不覆盖宿主依赖的布局下正常加载。
+- 已有一次真实 ChatGPT 授权记录的经验证；**尚未在本机完成真实 Claude 授权**，目前验证到发起、交互与取消；**尚未向 Claude 或 Codex 模型发送真实请求**。
+
+## 故障排查
+
+页面和卡片不会空白或静默失败。每条提示对应明确原因：
+
+| 提示 | 原因 | 处理 |
+|---|---|---|
+| 「正在连接 Harness…」 | 宿主接口尚未发布 | 等待；约 2 秒后会报错 |
+| 「连不上 Harness 的登录服务（subscriptionAuth）」 | bundle 已加载，但宿主未发布 Remote contribution | 查看浏览器控制台 `[dsh-subscription-oauth]` 日志 |
+| 「Codex / Claude 路由尚未在配置里声明」 | profile 缺少对应路由 | 按页面提示补充 keyless 路由并重启 |
+| 「当前的 Harness 版本没有为 … 注册登录入口」 | `llm-pi-ai` 未挂载或目录中没有对应 provider | 检查 `llm-pi-ai` 加载状态与 Harness 版本 |
+| 「界面组件缺失 …」 | 宿主重命名了 UI primitive | 携带 Harness 版本反馈 |
+
+浏览器控制台日志以 `[dsh-subscription-oauth]` 开头。单个卡片渲染或请求失败由各自的错误边界隔离。
+
+如果安装后 Harness 无法启动，请从 profile 的 `dsh.profile.bundles` 中移除 `dsh-subscription-oauth` 后重启。详见 [INSTALL.md](INSTALL.md#排错)。
+
+## 安全
+
+- token 仅保留在宿主侧，凭证由 pi-ai 写入 Harness 凭证库：
+  `llm-pi-ai/openai-codex` 与 `llm-pi-ai/anthropic`。
+- 浏览器端仅接收脱敏账号、套餐等级与有效期；不会收到 token 或 refresh token。
+- Codex 的 JWT 仅用于读取展示用套餐声明，不参与任何认证或刷新决策；Claude 的不透明 token 不被解码。
+- 插件不读写额外文件、不发起自身网络请求、不读取环境变量。
+
+完整边界见 [SECURITY.md](SECURITY.md)。
 
 ## 开发
 
 ```sh
 pnpm install
-npm run check     # 类型检查（宿主 + 客户端）→ 构建 → 预检断言
+npm run check     # 类型检查（宿主 + 客户端）→ 构建 → 预检
 npm test
 ```
 
-`src/` 是 TypeScript，`lib/` 和 `client/client.js` 是构建产物，两个都提交进仓库了——因为 `dsh.profile.bundles` 里的 bundle 一旦导入失败，整个应用都起不来。改完 `src/` 下任何东西，跑一次 `npm run check`。
+### 目录结构
 
-结构上，供应商差异隔离在 `src/providers/`：每个 adapter 只声明自己的 pi-ai provider id、登录方法、凭证键和 grant 展示解析；通用服务（`src/service.ts`）、路由探测（`src/route.ts`）和设置卡片（`src/client/SubscriptionAuth.tsx`）按 provider id 复用。客户端测试和渲染测试都覆盖「一个 provider 的登录/失败不影响另一个」。
+```text
+src/
+├── index.ts                 # 宿主入口，导出 SubscriptionAuthService
+├── service.ts               # 通用 subscriptionAuth Remote 服务
+├── route.ts                 # llm-pi-ai 路由探测
+├── grant.ts                 # OAuth grant 公共解析
+├── wire.ts                  # 宿主与客户端共享的 wire 类型
+├── providers/
+│   ├── types.ts             # Provider 适配器契约
+│   ├── codex.ts             # OpenAI Codex 适配器
+│   ├── claude.ts            # Claude 适配器
+│   └── index.ts             # Provider 注册表
+└── client/
+    ├── index.ts             # 客户端入口与设置页注册
+    ├── SubscriptionAuth.tsx # 「订阅登录」页面与卡片
+    ├── providers.ts         # 卡片文案映射
+    ├── api.ts               # Remote contribution
+    ├── ErrorBoundary.tsx    # 单卡片错误边界
+    └── locales.ts           # 中文 / 英文文案
+```
 
-### 宿主依赖与升级
+### 新增 Provider
 
-安装包没有运行时依赖或 peer 依赖，也不会在安装时执行构建。`@deepseek-ai/*` 仅保留为开发依赖；运行时由 DSH 的模块加载器提供当前宿主的服务，避免旧版包覆盖内置授权和账号服务（[Issue #3](https://github.com/callqh/dsh-codex-oauth/issues/3)）。
-`hoisted` 和 `isolated` 均可使用，无需更改 profile 的依赖布局。
+1. 在 `src/providers/` 新增 adapter，声明 pi-ai provider id、登录方法、凭证键和 grant 展示解析。
+2. 在 `src/providers/index.ts` 注册。
+3. 在 `src/wire.ts` 的 `ProviderId` 中加入新 id，并在 `src/client/providers.ts` 与 `src/client/locales.ts` 中补充文案。
+4. 更新相关测试与文档。
 
-这消除了安装依赖造成的版本覆盖，但不保证未来宿主 API 变更仍然兼容。
-已安装旧版本时，更新插件后重新安装 profile 依赖，以清理锁文件中不再需要的旧包；不要删除其他插件明确依赖的包。Desktop 使用应用内插件管理器更新，然后手动重启。
+### 构建产物与宿主依赖
 
-## 安全
+`lib/` 与 `client/client.js` 是构建产物并提交到仓库，因为 `dsh.profile.bundles` 中的 bundle 导入失败会导致整个应用无法启动。修改 `src/` 后请运行 `npm run check`。
 
-token 只留在宿主侧。凭证只存一份——harness 凭证库里 `llm-pi-ai/openai-codex` 和 `llm-pi-ai/anthropic` 两条记录，由 pi-ai 按其自己的格式写入——浏览器端只拿得到脱敏账号、套餐等级和有效期。完整边界见 [SECURITY.md](SECURITY.md)。
+安装包不包含运行时依赖或 peer 依赖，也不执行安装期构建。`@deepseek-ai/*` 仅为开发依赖；运行时由 DSH 模块加载器提供宿主服务，避免旧版包覆盖内置授权和账号服务。`hoisted` 与 `isolated` 布局均受支持。
 
-## 许可
+## 许可证
 
 [MIT](LICENSE)

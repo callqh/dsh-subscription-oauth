@@ -22,7 +22,7 @@
  * than as a warning, because a fact nobody could read is not a fault the user
  * can act on.
  *
- * @module dsh-codex-oauth/route
+ * @module dsh-subscription-oauth/route
  */
 
 /** One entry of `settings.describe()`, as far as this probe reads it. */

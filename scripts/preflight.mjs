@@ -99,7 +99,7 @@ const rows = [...patch.matchAll(/^\s*-\s*id:\s*(\S+)\s*\n\s*name:\s*(\S+)\s*$/gm
   .map((match) => ({ id: match[1], name: match[2] }))
 check('the patch inserts exactly one row', rows.length === 1, `found ${String(rows.length)}`)
 const row = rows[0]
-check('the patch row id is codex-oauth', row?.id === 'codex-oauth', row?.id)
+check('the patch row id is subscription-oauth', row?.id === 'subscription-oauth', row?.id)
 // A bare package name resolves from the loader's own location inside app.asar
 // on this packaged Desktop build and fails to import; a `./` specifier is
 // resolved against this patch file's directory instead. See the patch's own
@@ -137,7 +137,7 @@ if (await isFile(CLIENT)) {
   const bundle = await readFile(join(root, CLIENT), 'utf8')
   check(
     'the bundle registers itself through the page module loader',
-    /^window\.__ModuleLoader__\.load\(\{[\s\S]{0,40}id:\s*"dsh-codex-oauth"/.test(bundle),
+    /^window\.__ModuleLoader__\.load\(\{[\s\S]{0,40}id:\s*"dsh-subscription-oauth"/.test(bundle),
     bundle.slice(0, 80).replace(/\n/g, '⏎'),
   )
   check('the factory returns a CommonJS face', bundle.includes('return module.exports;'))

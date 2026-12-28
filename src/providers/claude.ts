@@ -12,7 +12,7 @@
  *   unlike Codex's token it carries no account or plan claims the card can
  *   show; the expiry is epoch milliseconds.
  *
- * @module dsh-codex-oauth/providers/claude
+ * @module dsh-subscription-oauth/providers/claude
  */
 import { credentialKey, type CredentialRecord } from '@deepseek-ai/dsh-credentials'
 import { SIGNED_OUT, expiryOf, grantPayload, type GrantFacts } from '../grant.ts'

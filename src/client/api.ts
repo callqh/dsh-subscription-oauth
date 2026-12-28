@@ -22,7 +22,7 @@
  *   (`methodParameterNames`) and looks the value up by that name. Renaming a
  *   parameter on one side only is a silent argument mismatch.
  *
- * @module dsh-codex-oauth/client/api
+ * @module dsh-subscription-oauth/client/api
  */
 import type { AttemptView, ProviderStatus } from '../wire.ts'
 
@@ -30,7 +30,7 @@ import type { AttemptView, ProviderStatus } from '../wire.ts'
 export const NAMESPACE = 'subscriptionAuth'
 
 /** The package name this contribution is attributed to in diagnostics. */
-const PACKAGE = 'dsh-codex-oauth'
+const PACKAGE = 'dsh-subscription-oauth'
 
 /**
  * The schema factory a `strict` codec must carry.
@@ -88,7 +88,7 @@ interface SrcJsonCodec {
 const TEXT_SCHEMA: CodecSchema = Object.freeze({
   '~standard': Object.freeze({
     version: 1 as const,
-    vendor: 'dsh-codex-oauth',
+    vendor: 'dsh-subscription-oauth',
     validate: (value: unknown) => (typeof value === 'string'
       ? { value }
       : { issues: [{ message: 'expected a string' }] }),

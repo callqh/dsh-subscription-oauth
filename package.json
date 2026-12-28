@@ -1,6 +1,6 @@
 {
-  "name": "dsh-codex-oauth",
-  "version": "0.2.0",
+  "name": "dsh-subscription-oauth",
+  "version": "0.3.0",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/types/index.d.ts",
@@ -35,7 +35,7 @@
     "client": {
       "platform": "web",
       "inject": [
-        "@deepseek-ai/dsh-client-ui-settings-models"
+        "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
   },
@@ -55,7 +55,6 @@
     "scripts",
     "assets",
     "cordis.patch.yml",
-    "screenshots.json",
     "README.md",
     "README.en.md",
     "INSTALL.md",
@@ -85,10 +84,10 @@
   "author": "Liuqh233 <callqh@users.noreply.github.com>",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/callqh/dsh-codex-oauth.git"
+    "url": "git+https://github.com/callqh/dsh-subscription-oauth.git"
   },
-  "homepage": "https://github.com/callqh/dsh-codex-oauth#readme",
+  "homepage": "https://github.com/callqh/dsh-subscription-oauth#readme",
   "bugs": {
-    "url": "https://github.com/callqh/dsh-codex-oauth/issues"
+    "url": "https://github.com/callqh/dsh-subscription-oauth/issues"
   }
 }

@@ -8,7 +8,7 @@
  * used keeps a host-side rename to one compilation error here instead of a
  * page that silently loses its card.
  *
- * @module dsh-codex-oauth/client/types
+ * @module dsh-subscription-oauth/client/types
  */
 
 /** Look up one message in the registered dictionary. */

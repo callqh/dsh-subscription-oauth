@@ -2,6 +2,10 @@
 
 Last verified: 2026-12-28, on this machine (macOS, arm64).
 
+Package rename: version `0.3.0` renames the repository, npm package and plugin id to
+`dsh-subscription-oauth` (`subscription-oauth`). The full checks below were re-run
+after the rename and the removal of the screenshot asset.
+
 Runtime under test: packaged **DeepSeek Harness Desktop 0.4.0-rc.1** (the
 `app.asar` extracted for the CLI), bundled **Node 24.22.3**, **pnpm 12.4.2**.
 Development type-checking uses the pinned `0.2.0-rc.2` packages declared in
@@ -60,8 +64,9 @@ Desktop CLI against an isolated `DSH_HOME`, and checks:
   - cancelling settles as cancelled and releases the callback port.
 - real browser (Playwright): console breadcrumbs, Remote namespace mounted,
   section registered, **Subscriptions / 订阅登录** in the settings nav, both
-  cards render signed-out with sign-in controls. Screenshot refreshed at
-  `assets/screenshot-settings.png`.
+  cards render signed-out with sign-in controls. No screenshot is committed;
+  the README uses the SVG architecture diagram `assets/auth-flow.zh.svg` /
+  `assets/auth-flow.en.svg` instead.
 
 Environment note: extracting `app.asar` does not preserve the execute bit on the
 `cua-macos` native helper; the boot audit then reports `dsh-cua-macos` did not
@@ -79,8 +84,9 @@ failure. The verification run above was after doing so.
   repeat that sign-in or inspect the credential.
 - **A real request to a Codex or Claude model.** Routing and auth are wired
   through pi-ai, but no model response has been exercised from this plugin.
-- Interactive screenshots of signed-in or in-flight states; only the signed-out
-  page is captured.
+- Signed-in and in-flight UI states are covered by the jsdom render tests, not
+  by an interactive screenshot; no image assets other than the SVG diagrams are
+  committed.
 
 ## Scope / safety
 

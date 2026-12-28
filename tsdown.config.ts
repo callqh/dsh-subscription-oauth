@@ -1,5 +1,5 @@
 /**
- * Browser bundle for dsh-codex-oauth, built the way the harness builds its own
+ * Browser bundle for dsh-subscription-oauth, built the way the harness builds its own
  * client packages: a closure-factory artifact that calls
  * `window.__ModuleLoader__.load({ id, factory })` and resolves its externals
  * through the injected `require` (the page's module table).
@@ -19,14 +19,14 @@
  *    again when the plugin unloads.
  *
  * `scripts/preflight.mjs` asserts the emitted client/client.js carries the
- * exact `window.__ModuleLoader__.load({ id: "dsh-codex-oauth"` banner.
+ * exact `window.__ModuleLoader__.load({ id: "dsh-subscription-oauth"` banner.
  */
 import { readFile } from 'node:fs/promises'
 import { basename, dirname, relative, resolve as resolvePath, sep as pathSep } from 'node:path'
 import { defineConfig } from 'tsdown'
 import { transform } from 'lightningcss'
 
-const id = 'dsh-codex-oauth'
+const id = 'dsh-subscription-oauth'
 
 /** Externals answered by the page's platform seed table — and nothing else. */
 const CLIENT_EXTERNALS = ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives']
@@ -36,7 +36,7 @@ const CLIENT_EXTERNALS = ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client
  * The suffix matters: tsdown's guard matches ids ending in `.css`, so the
  * virtual id must not.
  */
-const CSS_VIRTUAL_PREFIX = '\0codex-css:'
+const CSS_VIRTUAL_PREFIX = '\0subscription-css:'
 const CSS_VIRTUAL_SUFFIX = '.mjs'
 
 export default defineConfig({
@@ -63,7 +63,7 @@ export default defineConfig({
     'process.env.NODE_ENV': JSON.stringify('production'),
   },
   plugins: [{
-    name: 'codex-css-modules-inline',
+    name: 'subscription-css-modules-inline',
     resolveId(source: string, importer: string | undefined) {
       if (!source.endsWith('.module.css')) return null
       const abs = importer !== undefined ? resolvePath(dirname(importer), source) : source
